@@ -1,4 +1,292 @@
 @import "tailwindcss";
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   MICT-EDMS design tokens
+
+   The palette is drawn from official Ministry signage: institutional green,
+   a khaki gold for accents, and deep ink for text and chrome. Warm neutrals
+   keep dense record screens comfortable for long shifts in front of a screen.
+   --------------------------------------------------------------------------- */
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Source Serif 4", "Iowan Old Style", "Palatino Linotype",
+    Palatino, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo,
+    Consolas, "Liberation Mono", monospace;
+
+  /* Institutional green */
+  --color-forest-50: #eef6ef;
+  --color-forest-100: #d6ebd8;
+  --color-forest-200: #aed7b3;
+  --color-forest-300: #7cbc85;
+  --color-forest-400: #4b9d59;
+  --color-forest-500: #2b7d3b;
+  --color-forest-600: #1f6a30;
+  --color-forest-700: #185528;
+  --color-forest-800: #123f20;
+  --color-forest-900: #0d2e18;
+  --color-forest-950: #071c0f;
+
+  /* Khaki gold */
+  --color-gold-50: #fcf8e6;
+  --color-gold-100: #f8efc2;
+  --color-gold-200: #f0de86;
+  --color-gold-300: #e6c94d;
+  --color-gold-400: #d9b32a;
+  --color-gold-500: #bf971c;
+  --color-gold-600: #9c7815;
+  --color-gold-700: #7a5d14;
+  --color-gold-800: #5e4814;
+  --color-gold-900: #3f310f;
+
+  /* Deep ink (headings, chrome) */
+  --color-ink-50: #f4f6f8;
+  --color-ink-100: #e6eaef;
+  --color-ink-200: #ccd4dd;
+  --color-ink-300: #a5b2c1;
+  --color-ink-400: #75869a;
+  --color-ink-500: #54667c;
+  --color-ink-600: #405064;
+  --color-ink-700: #334052;
+  --color-ink-800: #26313f;
+  --color-ink-900: #1b2430;
+  --color-ink-950: #111824;
+
+  /* Warm paper neutrals */
+  --color-paper: #f4f1e9;
+  --color-paper-raised: #fbf9f3;
+  --color-paper-line: #e3ddcd;
+  --color-paper-line-strong: #d3cbb5;
+
+  /* Semantic tones */
+  --color-danger-50: #fdf0ee;
+  --color-danger-100: #f9d9d4;
+  --color-danger-500: #c0392b;
+  --color-danger-600: #a82e22;
+  --color-danger-700: #8a241a;
+
+  --color-warn-50: #fdf6e3;
+  --color-warn-100: #f9e9bd;
+  --color-warn-500: #b07d10;
+  --color-warn-600: #94680a;
+  --color-warn-700: #755108;
+
+  --color-info-50: #edf3fa;
+  --color-info-100: #d6e5f5;
+  --color-info-500: #2f6aa8;
+  --color-info-600: #27588c;
+
+  /* Shadows tuned for warm backgrounds */
+  --shadow-card: 0 1px 2px rgba(27, 36, 48, 0.04),
+    0 1px 3px rgba(27, 36, 48, 0.06);
+  --shadow-raised: 0 1px 2px rgba(27, 36, 48, 0.05),
+    0 6px 16px -6px rgba(27, 36, 48, 0.14);
+  --shadow-overlay: 0 24px 60px -20px rgba(17, 24, 36, 0.45),
+    0 8px 24px -12px rgba(17, 24, 36, 0.3);
+
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    background-color: var(--color-paper);
+    color: var(--color-ink-900);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.011em;
+    margin: 0;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-forest-500);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--color-gold-200);
+    color: var(--color-ink-950);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  table {
+    border-collapse: collapse;
+    border-spacing: 0;
+  }
+
+  /* Numeric data lines up in tables */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-paper-line-strong);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-300);
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  /* Document-paper texture used sparingly on chrome surfaces */
+  .texture-paper {
+    background-image: radial-gradient(
+        circle at 1px 1px,
+        rgba(27, 36, 48, 0.045) 1px,
+        transparent 0
+      );
+    background-size: 22px 22px;
+  }
+
+  /* Diagonal hatching for "classified" stamps and empty states */
+  .texture-hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(27, 36, 48, 0.06) 0,
+      rgba(27, 36, 48, 0.06) 1px,
+      transparent 1px,
+      transparent 8px
+    );
+  }
+
+  .focus-ring:focus-visible {
+    outline: 2px solid var(--color-forest-500);
+    outline-offset: 2px;
+  }
+
+  /* Staggered entrance used by dashboard panels */
+  .reveal {
+    animation: reveal 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .reveal-1 {
+    animation-delay: 40ms;
+  }
+  .reveal-2 {
+    animation-delay: 90ms;
+  }
+  .reveal-3 {
+    animation-delay: 140ms;
+  }
+  .reveal-4 {
+    animation-delay: 190ms;
+  }
+
+  .slip {
+    animation: slip 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .fade-in {
+    animation: fadeIn 200ms ease-out both;
+  }
+
+  .marquee-line {
+    animation: marquee 38s linear infinite;
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slip {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

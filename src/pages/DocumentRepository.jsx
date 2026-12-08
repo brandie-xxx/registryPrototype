@@ -1,581 +1,499 @@
-import React, { useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Ellipsis,
+  FileSpreadsheet,
+  FileText,
   Folder,
   FolderOpen,
-  FileText,
-  ChevronRight,
-  ChevronDown,
-  Search,
-  Plus,
-  MoreVertical,
-  Download,
-  Filter,
-  X,
-  UploadCloud,
+  FolderPlus,
+  Layers,
+  Upload,
 } from "lucide-react";
+import { cx } from "../lib/cx";
+import { formatDate, repositoryTree as seedTree } from "../data/registry";
+import { ScreenHeader } from "../components/CoatOfArms";
+import Button from "../components/Button";
+import { Card, CardFooter, CardHeader } from "../components/Card";
+import { FilterChip, Menu, MenuItem } from "../components/Controls";
+import DataTable from "../components/DataTable";
+import {
+  Field,
+  SearchInput,
+  TextInput,
+} from "../components/Input";
+import Modal from "../components/Modal";
 
-// Simulated dynamic folder structure based on Ministry preferences
-const initialTree = {
-  Administration: {
-    "Internal Memos": [
-      {
-        id: "DOC-8821",
-        title: "Updated Leave Policy 2026",
-        date: "Oct 1, 2026",
-        size: "1.2 MB",
-        type: "PDF",
-      },
-      {
-        id: "DOC-8810",
-        title: "Staff Directory Q4",
-        date: "Sep 28, 2026",
-        size: "450 KB",
-        type: "XLSX",
-      },
-    ],
-    "HR Records": [
-      {
-        id: "DOC-7732",
-        title: "Performance Review Guidelines",
-        date: "Sep 15, 2026",
-        size: "2.1 MB",
-        type: "PDF",
-      },
-    ],
+const FILE_LOOK = {
+  PDF: {
+    icon: FileText,
+    tone: "bg-danger-50 text-danger-600 ring-danger-500/15",
   },
-  "Finance & Procurement": {
-    "2026 Budgets": [
-      {
-        id: "DOC-9943",
-        title: "Q1 Approved ICT Budget",
-        date: "Aug 10, 2026",
-        size: "3.4 MB",
-        type: "PDF",
-      },
-      {
-        id: "DOC-9944",
-        title: "Hardware Allocation Funds",
-        date: "Aug 12, 2026",
-        size: "1.1 MB",
-        type: "PDF",
-      },
-    ],
-    "Tender Documents": [],
-  },
-  "Technical Projects": {
-    "Broadband Expansion": [
-      {
-        id: "DOC-5521",
-        title: "Fiber Optic Layout Maps",
-        date: "Sep 30, 2026",
-        size: "14.5 MB",
-        type: "PDF",
-      },
-    ],
-    Cybersecurity: [],
+  XLSX: {
+    icon: FileSpreadsheet,
+    tone: "bg-forest-50 text-forest-700 ring-forest-600/15",
   },
 };
 
-export default function DocumentRepository() {
-  // Main state holding the dynamic repository tree
-  const [repoTree, setRepoTree] = useState(initialTree);
+function FileIcon({ type }) {
+  const look = FILE_LOOK[type] ?? FILE_LOOK.PDF;
+  const Icon = look.icon;
+  return (
+    <span
+      className={cx(
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-md ring-1 ring-inset",
+        look.tone,
+      )}
+    >
+      <Icon className="h-4 w-4" strokeWidth={1.8} />
+    </span>
+  );
+}
 
-  // UI States
-  const [expandedCategories, setExpandedCategories] = useState({
-    Administration: true,
-    "Finance & Procurement": false,
-    "Technical Projects": false,
+export default function DocumentRepository({ readOnly }) {
+  const [tree, setTree] = useState(seedTree);
+  const [expanded, setExpanded] = useState(() =>
+    Object.fromEntries(Object.keys(seedTree).map((key, index) => [key, index === 0])),
+  );
+  const [active, setActive] = useState({
+    category: "Ministry Administration",
+    folder: "Internal Circulars",
   });
-  const [activeCategory, setActiveCategory] = useState("Administration");
-  const [activeFolder, setActiveFolder] = useState("Internal Memos");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [modal, setModal] = useState(null);
+  const [draft, setDraft] = useState("");
 
-  // Modal States
-  const [showCategoryModal, setShowCategoryModal] = useState(false);
-  const [showFolderModal, setShowFolderModal] = useState(false);
-  const [showUploadModal, setShowUploadModal] = useState(false);
+  const folders = Object.keys(tree[active.category] ?? {});
+  const files = tree[active.category]?.[active.folder] ?? [];
 
-  // Form Inputs
-  const [newCategoryName, setNewCategoryName] = useState("");
-  const [newFolderName, setNewFolderName] = useState("");
-  const [targetCategoryForFolder, setTargetCategoryForFolder] = useState("");
-  const [uploadDocTitle, setUploadDocTitle] = useState("");
-
-  const toggleCategory = (category) => {
-    setExpandedCategories((prev) => ({
-      ...prev,
-      [category]: !prev[category],
-    }));
-  };
-
-  const handleSelectFolder = (category, folder) => {
-    setActiveCategory(category);
-    setActiveFolder(folder);
-  };
-
-  // --- Handlers for Modals ---
-  const handleAddCategory = (e) => {
-    e.preventDefault();
-    if (!newCategoryName.trim()) return;
-
-    setRepoTree((prev) => ({
-      ...prev,
-      [newCategoryName]: {},
-    }));
-    setExpandedCategories((prev) => ({
-      ...prev,
-      [newCategoryName]: true,
-    }));
-
-    setNewCategoryName("");
-    setShowCategoryModal(false);
-  };
-
-  const handleAddFolder = (e) => {
-    e.preventDefault();
-    if (!newFolderName.trim()) return;
-
-    setRepoTree((prev) => ({
-      ...prev,
-      [targetCategoryForFolder]: {
-        ...prev[targetCategoryForFolder],
-        [newFolderName]: [],
-      },
-    }));
-
-    // Automatically navigate to the newly created folder
-    setActiveCategory(targetCategoryForFolder);
-    setActiveFolder(newFolderName);
-
-    setNewFolderName("");
-    setShowFolderModal(false);
-  };
-
-  const handleUploadDocument = (e) => {
-    e.preventDefault();
-    if (!uploadDocTitle.trim() || !activeFolder) return;
-
-    const newFile = {
-      id: `DOC-${Math.floor(1000 + Math.random() * 9000)}`,
-      title: uploadDocTitle,
-      date: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
-      size: `${(Math.random() * 5 + 1).toFixed(1)} MB`,
-      type: "PDF",
-    };
-
-    setRepoTree((prev) => {
-      const updatedTree = { ...prev };
-      const folderContents = updatedTree[activeCategory][activeFolder] || [];
-      updatedTree[activeCategory][activeFolder] = [newFile, ...folderContents];
-      return updatedTree;
-    });
-
-    setUploadDocTitle("");
-    setShowUploadModal(false);
-  };
-
-  // Safely get active files (handles newly created empty categories)
-  const activeFiles = repoTree[activeCategory]?.[activeFolder] || [];
-
-  const filteredFiles = activeFiles.filter(
-    (file) =>
-      file.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      file.id.toLowerCase().includes(searchQuery.toLowerCase()),
+  const totalDocuments = useMemo(
+    () =>
+      Object.values(tree).reduce(
+        (total, category) =>
+          total + Object.values(category).reduce((sum, list) => sum + list.length, 0),
+        0,
+      ),
+    [tree],
   );
 
+  const visible = files.filter((file) => {
+    const matchesQuery =
+      !query ||
+      file.title.toLowerCase().includes(query.toLowerCase()) ||
+      file.id.toLowerCase().includes(query.toLowerCase());
+    const matchesType = typeFilter === "all" || file.type === typeFilter;
+    return matchesQuery && matchesType;
+  });
+
+  const toggleCategory = (category) =>
+    setExpanded((prev) => ({ ...prev, [category]: !prev[category] }));
+
+  const openModal = (kind) => {
+    setDraft("");
+    setModal(kind);
+  };
+
+  const submitNewFolder = (event) => {
+    event.preventDefault();
+    const name = draft.trim();
+    if (!name) return;
+    setTree((prev) => ({
+      ...prev,
+      [active.category]: { ...prev[active.category], [name]: [] },
+    }));
+    setExpanded((prev) => ({ ...prev, [active.category]: true }));
+    setActive((prev) => ({ ...prev, folder: name }));
+    setModal(null);
+  };
+
+  const submitUpload = (event) => {
+    event.preventDefault();
+    const title = draft.trim();
+    if (!title) return;
+    const entry = {
+      id: `DOC-${Math.floor(1000 + Math.random() * 9000)}`,
+      title,
+      date: new Date().toISOString().slice(0, 10),
+      size: `${(Math.random() * 4 + 1).toFixed(1)} MB`,
+      type: "PDF",
+      owner: "Registry & Records Management",
+    };
+    setTree((prev) => ({
+      ...prev,
+      [active.category]: {
+        ...prev[active.category],
+        [active.folder]: [entry, ...prev[active.category][active.folder]],
+      },
+    }));
+    setModal(null);
+  };
+
   return (
-    <div className="min-h-screen bg-[#F2EEE3] font-sans pb-12 flex flex-col relative">
-      {/* Official Branded Header */}
-      <header className="bg-[#008000] text-white border-b-4 border-[#FFDB58]">
-        <div className="max-w-[1400px] mx-auto px-6 py-6 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <div className="h-14 w-14 shrink-0 bg-white rounded-full border-2 border-[#FFDB58] flex items-center justify-center text-[10px] font-black text-[#008000] text-center leading-tight">
-              ZIM
-              <br />
-              COAT
-            </div>
-            <div className="flex items-center gap-4 border-l border-white/30 pl-6">
-              <div>
-                <h1 className="text-2xl font-bold leading-tight">
-                  Master Document Repository
-                </h1>
-                <p className="text-sm text-green-100 mt-0.5">
-                  Ministry of Information Communication Technology Postal and
-                  Courier Services
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="flex gap-3">
-            <button
-              onClick={() => setShowCategoryModal(true)}
-              className="bg-white/10 hover:bg-white/20 text-white px-4 py-2 text-sm font-bold transition flex items-center gap-2 border border-white/20 cursor-pointer"
-            >
-              <Plus className="h-4 w-4" /> New Category
-            </button>
-            <button
-              onClick={() => setShowUploadModal(true)}
-              disabled={!activeFolder}
-              className="bg-[#1E2B3C] hover:bg-[#26374C] disabled:opacity-50 text-[#FFDB58] px-4 py-2 text-sm font-bold transition flex items-center gap-2 shadow-sm cursor-pointer"
-            >
-              <Plus className="h-4 w-4" /> Upload Document
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <ScreenHeader
+        eyebrow="Records desk"
+        title="Document repository"
+        description="The digital mirror of the physical file plan. Every folder here maps to a shelf in the vaults."
+        meta={
+          <>
+            <span className="tabular text-[11.5px] font-medium text-ink-500">
+              {Object.keys(tree).length} categories
+            </span>
+            <span className="text-ink-300">·</span>
+            <span className="tabular text-[11.5px] font-medium text-ink-500">
+              {totalDocuments} digital documents
+            </span>
+            <span className="text-ink-300">·</span>
+            <span className="text-[11.5px] font-medium text-ink-500">
+              Mirrors 48 vault shelves
+            </span>
+          </>
+        }
+        actions={
+          !readOnly ? (
+            <>
+              <Button variant="secondary" icon={FolderPlus} onClick={() => openModal("folder")}>
+                New folder
+              </Button>
+              <Button variant="primary" icon={Upload} onClick={() => openModal("upload")}>
+                Upload document
+              </Button>
+            </>
+          ) : null
+        }
+      />
 
-      <main className="flex-1 max-w-[1400px] w-full mx-auto px-6 pt-8 flex gap-6">
-        {/* =========================================
-            LEFT SIDEBAR: The Organization Tree
-            ========================================= */}
-        <aside className="w-80 shrink-0 flex flex-col gap-4">
-          <div className="bg-white border border-[#DDD5BE] shadow-sm overflow-hidden flex-1">
-            <div className="bg-[#FAF8F1] border-b border-[#DDD5BE] px-4 py-3 flex items-center justify-between">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#1E2B3C]">
-                Organization Tree
-              </h2>
-              <Filter className="h-4 w-4 text-[#8B7F63]" />
-            </div>
-
-            <div className="p-2 overflow-y-auto max-h-[70vh]">
-              {Object.keys(repoTree).map((category) => (
-                <div key={category} className="mb-1">
-                  {/* Category Header */}
-                  <button
-                    onClick={() => toggleCategory(category)}
-                    className="w-full flex items-center justify-between p-2 hover:bg-[#FAF8F1] transition rounded group cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 text-[#1E2B3C] font-bold text-sm truncate">
-                      {expandedCategories[category] ? (
-                        <ChevronDown className="h-4 w-4 text-[#8B7F63] shrink-0" />
+      <div className="mt-7 grid grid-cols-1 gap-5 lg:grid-cols-[268px_minmax(0,1fr)]">
+        {/* File plan ---------------------------------------------------- */}
+        <aside>
+          <Card className="overflow-hidden lg:sticky lg:top-20">
+            <CardHeader
+              icon={Layers}
+              title="File plan"
+              description="By originating office"
+              className="px-4 py-3 [&_h2]:text-[14px]"
+            />
+            <nav aria-label="File plan" className="max-h-[62vh] overflow-y-auto p-2">
+              {Object.keys(tree).map((category) => {
+                const open = expanded[category];
+                return (
+                  <div key={category} className="mb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleCategory(category)}
+                      aria-expanded={open}
+                      className="group flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[12.5px] font-semibold text-ink-800 transition hover:bg-paper-raised"
+                    >
+                      {open ? (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-400" />
                       ) : (
-                        <ChevronRight className="h-4 w-4 text-[#8B7F63] shrink-0" />
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-400" />
                       )}
                       <span className="truncate">{category}</span>
-                    </div>
-                  </button>
-
-                  {/* Folders inside Category */}
-                  {expandedCategories[category] && (
-                    <div className="ml-6 mt-1 flex flex-col gap-1 border-l border-[#E4DECC] pl-2">
-                      {Object.keys(repoTree[category]).map((folder) => {
-                        const isActive =
-                          activeCategory === category &&
-                          activeFolder === folder;
-                        return (
-                          <button
-                            key={folder}
-                            onClick={() => handleSelectFolder(category, folder)}
-                            className={`flex items-center gap-2 w-full text-left p-2 text-sm font-medium transition rounded cursor-pointer ${
-                              isActive
-                                ? "bg-[#1E2B3C] text-[#FFDB58]"
-                                : "text-[#5B5240] hover:bg-[#FAF8F1] hover:text-[#1E2B3C]"
-                            }`}
-                          >
-                            {isActive ? (
-                              <FolderOpen
-                                className={`h-4 w-4 shrink-0 ${isActive ? "text-[#FFDB58]" : "text-[#8B7F63]"}`}
-                              />
-                            ) : (
-                              <Folder
-                                className={`h-4 w-4 shrink-0 ${isActive ? "text-[#FFDB58]" : "text-[#8B7F63]"}`}
-                              />
-                            )}
-                            <span className="truncate">{folder}</span>
-                          </button>
-                        );
-                      })}
-                      <button
-                        onClick={() => {
-                          setTargetCategoryForFolder(category);
-                          setShowFolderModal(true);
-                        }}
-                        className="flex items-center gap-2 w-full text-left p-2 text-xs font-bold text-[#008000] hover:underline mt-1 cursor-pointer"
-                      >
-                        <Plus className="h-3 w-3" /> Add Folder
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
+                      <span className="tabular ml-auto text-[10.5px] font-medium text-ink-300">
+                        {Object.keys(tree[category]).length}
+                      </span>
+                    </button>
+                    {open ? (
+                      <ul className="ml-[15px] mt-0.5 space-y-0.5 border-l border-paper-line pl-2">
+                        {Object.keys(tree[category]).map((folder) => {
+                          const isActive =
+                            active.category === category && active.folder === folder;
+                          return (
+                            <li key={folder}>
+                              <button
+                                type="button"
+                                onClick={() => setActive({ category, folder })}
+                                aria-current={isActive ? "true" : undefined}
+                                className={cx(
+                                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition",
+                                  isActive
+                                    ? "bg-ink-900/[0.05] font-semibold text-ink-900"
+                                    : "text-ink-600 hover:bg-paper-raised hover:text-ink-900",
+                                )}
+                              >
+                                {isActive ? (
+                                  <FolderOpen className="h-3.5 w-3.5 shrink-0 text-forest-600" strokeWidth={1.9} />
+                                ) : (
+                                  <Folder className="h-3.5 w-3.5 shrink-0 text-ink-300" strokeWidth={1.9} />
+                                )}
+                                <span className="truncate">{folder}</span>
+                                <span className="tabular ml-auto text-[10.5px] text-ink-300">
+                                  {tree[category][folder].length}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </nav>
+            {!readOnly ? (
+              <CardFooter className="justify-center">
+                <Button variant="ghost" size="sm" icon={FolderPlus} onClick={() => openModal("folder")}>
+                  Add folder to {active.category.split(" ")[0]}…
+                </Button>
+              </CardFooter>
+            ) : null}
+          </Card>
         </aside>
 
-        {/* =========================================
-            RIGHT AREA: File Explorer
-            ========================================= */}
-        <section className="flex-1 flex flex-col gap-4">
-          {/* Breadcrumbs & Search */}
-          <div className="bg-white border border-[#DDD5BE] shadow-sm p-4 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#1E2B3C]">
-              <span className="text-[#8B7F63] hover:underline cursor-pointer">
-                {activeCategory}
-              </span>
-              {activeFolder && (
-                <>
-                  <ChevronRight className="h-4 w-4 text-[#8B7F63]" />
-                  <span>{activeFolder}</span>
-                </>
-              )}
-            </div>
+        {/* Document list ------------------------------------------------ */}
+        <section className="min-w-0 space-y-5">
+          <Card className="overflow-hidden">
+            <div className="flex flex-col gap-3 border-b border-paper-line px-5 py-4 md:flex-row md:items-center md:justify-between">
+              <div className="min-w-0">
+                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
+                  <button type="button" className="hover:text-ink-700">
+                    Repository
+                  </button>
+                  <ChevronRight className="h-3 w-3" />
+                  <span>{active.category}</span>
+                </nav>
+                <h2 className="mt-1 flex items-center gap-2 font-serif text-[19px] font-semibold text-ink-900">
+                  <FolderOpen className="h-4.5 w-4.5 text-forest-600" strokeWidth={1.8} />
+                  {active.folder}
+                </h2>
+              </div>
 
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8B7F63] h-4 w-4" />
-              <input
-                type="text"
-                placeholder={
-                  activeFolder
-                    ? `Search in ${activeFolder}...`
-                    : "Select a folder..."
-                }
-                value={searchQuery}
-                disabled={!activeFolder}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-72 pl-9 pr-3 py-2 text-sm border border-[#DDD5BE] bg-[#FAF8F1] focus:outline-none focus:border-[#008000] focus:bg-white transition disabled:opacity-50"
-              />
-            </div>
-          </div>
-
-          {/* Document Table */}
-          <div className="bg-white border border-[#DDD5BE] shadow-sm flex-1 overflow-hidden flex flex-col">
-            <div className="overflow-x-auto flex-1">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-[#FAF8F1]">
-                  <tr className="border-b border-[#DDD5BE] text-xs font-bold uppercase tracking-wider text-[#5B5240]">
-                    <th className="px-6 py-4">Document Name</th>
-                    <th className="px-6 py-4">Upload Date</th>
-                    <th className="px-6 py-4">Size</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredFiles.map((file) => (
-                    <tr
-                      key={file.id}
-                      className="border-b border-[#EDE7D6] hover:bg-[#F7F4EA] transition group"
+              <div className="flex flex-wrap items-center gap-2">
+                <SearchInput
+                  className="w-full sm:w-60"
+                  placeholder={`Search in ${active.folder}`}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  aria-label="Search documents"
+                />
+                <div className="flex items-center gap-1.5">
+                  {[
+                    { value: "all", label: "All" },
+                    { value: "PDF", label: "PDF" },
+                    { value: "XLSX", label: "Sheets" },
+                  ].map((option) => (
+                    <FilterChip
+                      key={option.value}
+                      active={typeFilter === option.value}
+                      onClick={() => setTypeFilter(option.value)}
                     >
-                      <td className="px-6 py-4">
-                        <div className="flex items-start gap-3">
-                          <FileText className="h-5 w-5 text-[#dc2626] shrink-0 mt-0.5" />
-                          <div>
-                            <p className="text-sm font-bold text-[#1E2B3C] group-hover:text-[#008000] transition cursor-pointer">
-                              {file.title}
-                            </p>
-                            <p className="text-xs text-[#8B7F63] mt-0.5 font-mono">
-                              {file.id}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-sm font-semibold text-[#1E2B3C]">
-                        {file.date}
-                      </td>
-                      <td className="px-6 py-4 text-sm text-[#5B5240]">
-                        {file.size}
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition">
-                          <button
-                            className="p-1.5 hover:bg-[#E4DECC] text-[#1E2B3C] rounded transition cursor-pointer"
-                            title="Download"
-                          >
-                            <Download className="h-4 w-4" />
-                          </button>
-                          <button
-                            className="p-1.5 hover:bg-[#E4DECC] text-[#1E2B3C] rounded transition cursor-pointer"
-                            title="More Options"
-                          >
-                            <MoreVertical className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                      {option.label}
+                    </FilterChip>
                   ))}
-
-                  {filteredFiles.length === 0 && (
-                    <tr>
-                      <td colSpan="4" className="px-6 py-16 text-center">
-                        <div className="flex flex-col items-center justify-center">
-                          <FolderOpen className="h-12 w-12 text-[#DDD5BE] mb-3" />
-                          <p className="text-sm font-bold text-[#5B5240]">
-                            {activeFolder
-                              ? "This folder is currently empty."
-                              : "No folder selected."}
-                          </p>
-                          <p className="text-xs text-[#8B7F63] mt-1">
-                            {activeFolder
-                              ? "Upload documents or drag them here to organize."
-                              : "Select a folder from the sidebar to view documents."}
-                          </p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                </div>
+              </div>
             </div>
-          </div>
+
+            <DataTable
+              caption={`Documents in ${active.folder}`}
+              rows={visible}
+              getRowKey={(row) => row.id}
+              columns={[
+                {
+                  key: "title",
+                  header: "Document",
+                  render: (row) => (
+                    <div className="flex items-center gap-3">
+                      <FileIcon type={row.type} />
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-ink-900">{row.title}</p>
+                        <p className="tabular mt-0.5 font-mono text-[11px] text-ink-400">
+                          {row.id} · {row.type}
+                        </p>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "owner",
+                  header: "Originating office",
+                  className: "hidden md:table-cell",
+                  render: (row) => (
+                    <span className="text-[12.5px] text-ink-600">{row.owner}</span>
+                  ),
+                },
+                {
+                  key: "date",
+                  header: "Filed",
+                  render: (row) => (
+                    <span className="tabular whitespace-nowrap text-[12.5px] text-ink-600">
+                      {formatDate(row.date)}
+                    </span>
+                  ),
+                },
+                {
+                  key: "size",
+                  align: "right",
+                  header: "Size",
+                  render: (row) => (
+                    <span className="tabular whitespace-nowrap text-[12px] text-ink-400">
+                      {row.size}
+                    </span>
+                  ),
+                },
+                {
+                  key: "actions",
+                  header: "",
+                  align: "right",
+                  render: (row) => (
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Download ${row.title}`}
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </Button>
+                      <Menu
+                        trigger={
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-ink-400 transition hover:bg-ink-900/[0.05] hover:text-ink-800">
+                            <Ellipsis className="h-4 w-4" />
+                          </span>
+                        }
+                      >
+                        <MenuItem icon={FileText}>View details</MenuItem>
+                        <MenuItem icon={Download}>Download copy</MenuItem>
+                        {!readOnly ? <MenuItem icon={FolderPlus}>Move to folder…</MenuItem> : null}
+                      </Menu>
+                    </div>
+                  ),
+                },
+              ]}
+              empty={
+                <div className="mx-auto max-w-xs">
+                  <FolderOpen className="mx-auto h-7 w-7 text-ink-200" strokeWidth={1.6} />
+                  <p className="mt-2 text-[13px] font-semibold text-ink-700">
+                    {files.length === 0 ? "This folder is empty" : "No documents match"}
+                  </p>
+                  <p className="mt-1 text-[12px] text-ink-400">
+                    {files.length === 0
+                      ? "Upload a scanned document or move one here from another folder."
+                      : "Try a different search term or clear the type filter."}
+                  </p>
+                </div>
+              }
+            />
+            <CardFooter>
+              <p className="tabular text-[11.5px] text-ink-400">
+                {visible.length} of {files.length} documents
+              </p>
+              <p className="text-[11.5px] text-ink-400">
+                Retention: permanent · Advisory from National Archives
+              </p>
+            </CardFooter>
+          </Card>
+
+          {folders.length > 1 ? (
+            <div
+              className={
+                folders.length > 2
+                  ? "grid grid-cols-1 gap-4 sm:grid-cols-2"
+                  : "grid grid-cols-1 gap-4"
+              }
+            >
+            {folders
+              .filter((folder) => folder !== active.folder)
+              .slice(0, 2)
+              .map((folder) => (
+                <button
+                  key={`${active.category}-${folder}`}
+                  type="button"
+                  onClick={() => setActive((prev) => ({ ...prev, folder }))}
+                  className="group rounded-card border border-paper-line bg-white p-4 text-left shadow-card transition hover:border-ink-300 hover:shadow-raised"
+                >
+                  <div className="flex items-center justify-between">
+                    <Folder className="h-4.5 w-4.5 text-gold-500" strokeWidth={1.8} />
+                    <ChevronRight className="h-4 w-4 text-ink-200 transition group-hover:translate-x-0.5 group-hover:text-ink-500" />
+                  </div>
+                  <p className="mt-3 text-[13px] font-semibold text-ink-900">{folder}</p>
+                  <p className="mt-0.5 text-[11.5px] text-ink-400">
+                    {tree[active.category][folder].length}{" "}
+                    {tree[active.category][folder].length === 1 ? "document" : "documents"} ·{" "}
+                    {active.category}
+                  </p>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </section>
-      </main>
+      </div>
 
-      {/* =========================================
-          MODALS
-          ========================================= */}
-
-      {/* New Category Modal */}
-      {showCategoryModal && (
-        <div className="fixed inset-0 bg-[#1E2B3C]/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white border border-[#DDD5BE] shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
-            <div className="bg-[#1E2B3C] p-4 flex justify-between items-center text-[#F2EEE3]">
-              <h2 className="text-lg font-bold">Create New Category</h2>
-              <button
-                onClick={() => setShowCategoryModal(false)}
-                className="text-[#B9C2CC] hover:text-white transition cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleAddCategory} className="p-6">
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#5B5240] mb-2">
-                Category Name
-              </label>
-              <input
-                type="text"
+      {/* Modals --------------------------------------------------------- */}
+      {modal === "folder" ? (
+        <Modal
+          title={`New folder in ${active.category}`}
+          description="Folders mirror the physical part-files kept on the shelf."
+          icon={FolderPlus}
+          onClose={() => setModal(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setModal(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={submitNewFolder}>
+                Create folder
+              </Button>
+            </>
+          }
+        >
+          <form onSubmit={submitNewFolder}>
+            <Field label="Folder name" htmlFor="folder-name" required hint="Shown exactly as typed">
+              <TextInput
+                id="folder-name"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder="e.g. 2027 Audit Working Papers"
                 required
                 autoFocus
-                placeholder="e.g., Legal Department"
-                value={newCategoryName}
-                onChange={(e) => setNewCategoryName(e.target.value)}
-                className="w-full p-3 border border-[#DDD5BE] bg-[#FAF8F1] text-sm font-bold text-[#1E2B3C] focus:outline-none focus:border-[#008000]"
               />
-              <div className="flex gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setShowCategoryModal(false)}
-                  className="flex-1 px-4 py-2 border border-[#DDD5BE] text-sm font-bold text-[#5B5240] hover:bg-[#FAF8F1] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-[#008000] text-white px-4 py-2 text-sm font-bold hover:bg-[#006b00] cursor-pointer"
-                >
-                  Add Category
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </Field>
+          </form>
+        </Modal>
+      ) : null}
 
-      {/* New Folder Modal */}
-      {showFolderModal && (
-        <div className="fixed inset-0 bg-[#1E2B3C]/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white border border-[#DDD5BE] shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
-            <div className="bg-[#1E2B3C] p-4 flex justify-between items-center text-[#F2EEE3]">
-              <h2 className="text-lg font-bold">
-                Add Folder to {targetCategoryForFolder}
-              </h2>
-              <button
-                onClick={() => setShowFolderModal(false)}
-                className="text-[#B9C2CC] hover:text-white transition cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
+      {modal === "upload" ? (
+        <Modal
+          title={`Upload to ${active.folder}`}
+          description="The file is hashed on arrival and added to the audit trail."
+          icon={Upload}
+          onClose={() => setModal(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setModal(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={submitUpload}>
+                Upload document
+              </Button>
+            </>
+          }
+        >
+          <form onSubmit={submitUpload} className="space-y-4">
+            <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-paper-line-strong bg-paper-raised px-4 py-8 text-center">
+              <Upload className="h-6 w-6 text-ink-300" strokeWidth={1.6} />
+              <p className="mt-2 text-[13px] font-semibold text-ink-800">
+                Drop your file here
+              </p>
+              <p className="text-[11.5px] text-ink-400">PDF, DOCX or XLSX · up to 10 MB</p>
             </div>
-            <form onSubmit={handleAddFolder} className="p-6">
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#5B5240] mb-2">
-                Folder Name
-              </label>
-              <input
-                type="text"
+            <Field label="Document title" htmlFor="upload-title" required>
+              <TextInput
+                id="upload-title"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder="e.g. Q1 Risk Assessment"
                 required
                 autoFocus
-                placeholder="e.g., 2026 Audit Reports"
-                value={newFolderName}
-                onChange={(e) => setNewFolderName(e.target.value)}
-                className="w-full p-3 border border-[#DDD5BE] bg-[#FAF8F1] text-sm font-bold text-[#1E2B3C] focus:outline-none focus:border-[#008000]"
               />
-              <div className="flex gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setShowFolderModal(false)}
-                  className="flex-1 px-4 py-2 border border-[#DDD5BE] text-sm font-bold text-[#5B5240] hover:bg-[#FAF8F1] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-[#008000] text-white px-4 py-2 text-sm font-bold hover:bg-[#006b00] cursor-pointer"
-                >
-                  Create Folder
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Upload Document Modal */}
-      {showUploadModal && (
-        <div className="fixed inset-0 bg-[#1E2B3C]/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white border border-[#DDD5BE] shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
-            <div className="bg-[#1E2B3C] p-4 flex justify-between items-center text-[#F2EEE3]">
-              <h2 className="text-lg font-bold">Upload to {activeFolder}</h2>
-              <button
-                onClick={() => setShowUploadModal(false)}
-                className="text-[#B9C2CC] hover:text-white transition cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleUploadDocument} className="p-6">
-              <div className="border-2 border-dashed border-[#DDD5BE] bg-[#FAF8F1] rounded-lg p-6 flex flex-col items-center justify-center mb-4">
-                <UploadCloud className="h-10 w-10 text-[#8B7F63] mb-2" />
-                <p className="text-sm font-bold text-[#1E2B3C]">
-                  Select file to upload
-                </p>
-                <p className="text-xs text-[#8B7F63] mt-1">
-                  PDF, DOCX, XLSX (Max 10MB)
-                </p>
-              </div>
-
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#5B5240] mb-2">
-                Document Title
-              </label>
-              <input
-                type="text"
-                required
-                autoFocus
-                placeholder="e.g., Q1 Risk Assessment"
-                value={uploadDocTitle}
-                onChange={(e) => setUploadDocTitle(e.target.value)}
-                className="w-full p-3 border border-[#DDD5BE] bg-[#FAF8F1] text-sm font-bold text-[#1E2B3C] focus:outline-none focus:border-[#008000]"
-              />
-              <div className="flex gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setShowUploadModal(false)}
-                  className="flex-1 px-4 py-2 border border-[#DDD5BE] text-sm font-bold text-[#5B5240] hover:bg-[#FAF8F1] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-[#008000] text-white px-4 py-2 text-sm font-bold hover:bg-[#006b00] cursor-pointer"
-                >
-                  Upload File
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </Field>
+          </form>
+        </Modal>
+      ) : null}
     </div>
   );
 }

@@ -1,235 +1,395 @@
-import React, { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Lock,
-  Mail,
-  Shield,
+  ArrowLeft,
   ArrowRight,
   KeyRound,
-  ArrowLeft,
+  Lock,
+  ShieldCheck,
+  ShieldX,
 } from "lucide-react";
+import { cx } from "../lib/cx";
+import {
+  currentAuditUser,
+  currentDepartmentUser,
+  currentRegistryUser,
+  ministry,
+} from "../data/registry";
+import { CoatOfArms } from "../components/CoatOfArms";
+import Button from "../components/Button";
+import { Field, TextInput } from "../components/Input";
+
+// Directory profiles that route to each role. Any of them signs into the
+// prototype; the password is shared.
+const PROFILES = [
+  {
+    key: "registry",
+    label: "Registry",
+    detail: "Full custody desk",
+    email: "t.moyo@mict.gov.zw",
+    user: currentRegistryUser,
+  },
+  {
+    key: "department",
+    label: "Department",
+    detail: "Secure inbox",
+    email: "e.kanyemba@mict.gov.zw",
+    user: currentDepartmentUser,
+  },
+  {
+    key: "audit",
+    label: "Audit",
+    detail: "Read-only oversight",
+    email: "r.nyandoro@mict.gov.zw",
+    user: currentAuditUser,
+  },
+];
+
+// Exact address first, then a unique partial match: "audit", "registry",
+// "dept". Ambiguous input ("ict") deliberately matches nothing.
+function resolveAccount(value) {
+  const normalised = value.trim().toLowerCase();
+  if (!normalised) return null;
+
+  const exact = PROFILES.find((account) => account.email === normalised);
+  if (exact) return exact;
+
+  const aliases = { registry: ["registry", "clerk"], department: ["department", "dept"], audit: ["audit"] };
+  const partial = PROFILES.filter((account) =>
+    aliases[account.key].some((alias) => normalised.includes(alias)),
+  );
+  return partial.length === 1 ? partial[0] : null;
+}
 
 export default function Login({ onLogin }) {
-  // Login Steps: 'CREDENTIALS' -> '2FA'
-  const [step, setStep] = useState("CREDENTIALS");
-  const [pendingUser, setPendingUser] = useState(null);
-
-  // Form State
+  const [step, setStep] = useState("credentials");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [expectedOtp, setExpectedOtp] = useState("");
+  const [pending, setPending] = useState(null);
+  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+  const [expected, setExpected] = useState("");
   const [error, setError] = useState("");
+  const [profileKey, setProfileKey] = useState(null);
+  const otpRefs = useRef([]);
 
-  const handleCredentialsSubmit = (e) => {
-    e.preventDefault();
-
-    // EDMS Demo routing logic
-    let userContext = null;
-    if (email.toLowerCase().includes("admin")) {
-      userContext = {
-        name: "System Admin",
-        role: "admin",
-        department: "Ministry HQ & Registry",
-      };
-    } else if (
-      email.toLowerCase().includes("desk") ||
-      email.toLowerCase().includes("dept")
-    ) {
-      // Routes to the Department Inbox to demonstrate read-receipts
-      userContext = {
-        name: "IT Director",
-        role: "department",
-        department: "Central Computing",
-      };
-    } else {
+  const handleCredentials = (event) => {
+    event.preventDefault();
+    const account = resolveAccount(email);
+    if (!account) {
       setError(
-        'Invalid credentials. For this demo, use an email containing "admin" or "dept".',
+        "We could not match that address to an active account. Choose one of the directory profiles below.",
       );
       return;
     }
-
-    // Success: Store user temporarily and transition to 2FA screen
-    setPendingUser(userContext);
-    setExpectedOtp(Math.floor(100000 + Math.random() * 900000).toString());
+    setPending(account);
+    setExpected(String(Math.floor(100000 + Math.random() * 900000)));
     setError("");
-    setStep("2FA");
+    setOtp(["", "", "", "", "", ""]);
+    setStep("verify");
   };
 
-  const handleOtpSubmit = (e) => {
-    e.preventDefault();
-    if (otpCode === expectedOtp) {
-      onLogin(pendingUser); // Finalize login
-    } else {
-      setError("Invalid 6-digit code. Please check your authenticator app.");
+  useEffect(() => {
+    if (step === "verify") otpRefs.current[0]?.focus();
+  }, [step]);
+
+  const handleVerify = (event) => {
+    event.preventDefault();
+    if (otp.join("") !== expected) {
+      setError("That code did not match. Check the authenticator app and try again.");
+      return;
     }
+    onLogin(pending.user);
   };
 
-  // Quick-fill helpers for the live demo
-  const fillAdmin = () => {
-    setEmail("admin@ict.gov.zw");
+  const applyProfile = (account) => {
+    setProfileKey(account.key);
+    setEmail(account.email);
     setPassword("demo123");
-  };
-
-  const fillDepartment = () => {
-    setEmail("dept@ict.gov.zw");
-    setPassword("demo123");
-  };
-
-  const fillOtp = () => {
-    setOtpCode(expectedOtp);
     setError("");
+  };
+
+  const handleOtpChange = (index, value) => {
+    const digits = value.replace(/\D/g, "");
+    if (!digits) {
+      setOtp((prev) => prev.map((digit, i) => (i === index ? "" : digit)));
+      return;
+    }
+    setOtp((prev) => {
+      const next = [...prev];
+      digits
+        .slice(0, 6 - index)
+        .split("")
+        .forEach((digit, offset) => {
+          next[index + offset] = digit;
+        });
+      return next;
+    });
+    otpRefs.current[Math.min(index + digits.length, 5)]?.focus();
+  };
+
+  const handleOtpKey = (index, event) => {
+    if (event.key === "Backspace" && !otp[index] && index > 0) {
+      otpRefs.current[index - 1]?.focus();
+    }
+    if (event.key === "ArrowLeft" && index > 0) otpRefs.current[index - 1]?.focus();
+    if (event.key === "ArrowRight" && index < 5) otpRefs.current[index + 1]?.focus();
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4 font-sans relative overflow-hidden">
-      {/* Background decoration */}
-      <div className="absolute top-0 left-0 w-full h-96 bg-blue-900 skew-y-[-6deg] origin-top-left -z-10 shadow-xl"></div>
+    <div className="flex min-h-screen flex-col bg-ink-950">
+      <div className="grid flex-1 bg-paper lg:grid-cols-[1.05fr_minmax(0,0.95fr)]">
+        {/* Institutional panel */}
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-ink-950 px-12 py-10 lg:flex xl:px-16">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                "radial-gradient(120% 90% at 0% 0%, rgba(31,106,48,0.42) 0%, transparent 55%), radial-gradient(90% 70% at 100% 100%, rgba(191,151,28,0.16) 0%, transparent 60%)",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="texture-hatch pointer-events-none absolute inset-0 opacity-[0.06]"
+          />
 
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">
-        <div className="bg-slate-800 p-8 text-center border-b-4 border-blue-500">
-          <Shield className="h-12 w-12 text-blue-400 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-white tracking-tight">
-            Ministry of ICTPCS
-          </h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Secure Record Tracking System
-          </p>
+          <div className="relative flex items-center gap-4">
+            <CoatOfArms size={56} className="ring-2 ring-white/25" />
+            <div className="leading-tight">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-gold-300">
+                Government of Zimbabwe
+              </p>
+              <p className="text-[14px] font-semibold text-white">
+                MICT&nbsp;EDMS · Registry of Record
+              </p>
+            </div>
+          </div>
+
+          <div className="relative max-w-lg">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold-300/90">
+              {ministry.systemLongName}
+            </p>
+            <h1 className="mt-4 font-serif text-[42px] font-semibold leading-[1.08] text-white">
+              Every dispatch,
+              <br />
+              receipt and return —
+              <br />
+              <span className="text-gold-300">on the record.</span>
+            </h1>
+            <p className="mt-6 max-w-md text-[14px] leading-relaxed text-white/60">
+              A single ledger for the Ministry&rsquo;s paper and digital records.
+              Registry clerks issue and receive folders; departments acknowledge
+              each dispatch; auditors see the full chain of custody without
+              touching the shelf.
+            </p>
+
+            <dl className="mt-10 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-white/10 bg-white/10">
+              {[
+                ["18,452", "Folders indexed"],
+                ["242", "In active custody"],
+                ["48", "Shelves mapped"],
+              ].map(([value, label]) => (
+                <div key={label} className="bg-ink-950/70 px-4 py-3.5">
+                  <dt className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-white/40">
+                    {label}
+                  </dt>
+                  <dd className="tabular mt-1 text-[22px] font-semibold text-white">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="relative flex items-center gap-2.5 text-[11.5px] text-white/35">
+            <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>
+              {ministry.address} · {ministry.phone}
+            </span>
+          </div>
         </div>
 
-        <div className="p-8">
-          {error && (
-            <div className="bg-rose-50 text-rose-700 text-sm p-3 rounded-lg mb-6 border border-rose-200">
-              {error}
-            </div>
-          )}
+        {/* Sign-in panel */}
+        <div className="relative flex flex-col justify-center bg-paper px-5 py-10 sm:px-10 lg:border-l lg:border-black/30 lg:px-14">
+          <div className="texture-paper pointer-events-none absolute inset-0 opacity-60" />
 
-          {step === "CREDENTIALS" ? (
-            <form onSubmit={handleCredentialsSubmit} className="space-y-5">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Official Email Address
-                </label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
-                    placeholder="e.g., name@ict.gov.zw"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Passphrase
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
-                    placeholder="••••••••"
-                    required
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
-              >
-                Authenticate <ArrowRight className="h-5 w-5" />
-              </button>
-            </form>
-          ) : (
-            <form
-              onSubmit={handleOtpSubmit}
-              className="space-y-5 animate-in slide-in-from-right-4"
-            >
-              <div className="text-center mb-6">
-                <KeyRound className="h-10 w-10 text-slate-400 mx-auto mb-2" />
-                <h2 className="text-lg font-bold text-slate-800">
-                  Two-Factor Authentication
-                </h2>
-                <p className="text-sm text-slate-500 mt-1">
-                  Enter the 6-digit code from your authenticator app to verify
-                  your identity.
+          <div className="relative mx-auto w-full max-w-[400px]">
+            <div className="mb-8 flex items-center gap-3 lg:hidden">
+              <CoatOfArms size={44} className="ring-2 ring-white shadow-card" />
+              <div className="leading-tight">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-forest-700">
+                  Government of Zimbabwe
                 </p>
+                <p className="text-[14px] font-semibold text-ink-900">MICT EDMS</p>
               </div>
-
-              <div>
-                <input
-                  type="text"
-                  maxLength="6"
-                  autoFocus
-                  value={otpCode}
-                  onChange={(e) =>
-                    setOtpCode(e.target.value.replace(/\D/g, ""))
-                  } // Restrict to numbers
-                  className="w-full text-center tracking-[0.75em] text-2xl py-4 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition font-bold text-slate-800"
-                  placeholder="000000"
-                  required
-                />
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep("CREDENTIALS");
-                    setError("");
-                    setOtpCode("");
-                  }}
-                  className="px-4 py-3 bg-white border border-slate-300 text-slate-700 rounded-xl font-bold hover:bg-slate-50 transition cursor-pointer"
-                >
-                  <ArrowLeft className="h-5 w-5" />
-                </button>
-                <button
-                  type="submit"
-                  disabled={otpCode.length !== 6}
-                  className="flex-1 bg-blue-600 disabled:bg-blue-400 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition flex items-center justify-center shadow-md cursor-pointer"
-                >
-                  Verify & Login
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-
-        {/* Demo Helpers */}
-        <div className="bg-slate-50 p-6 border-t border-slate-100">
-          <p className="text-xs text-slate-500 text-center font-semibold uppercase tracking-wider mb-3">
-            Quick Actions (Demo Only)
-          </p>
-
-          {step === "CREDENTIALS" ? (
-            <div className="flex gap-2">
-              <button
-                onClick={fillAdmin}
-                className="flex-1 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-100 transition shadow-sm cursor-pointer"
-              >
-                Load Admin
-              </button>
-              <button
-                onClick={fillDepartment}
-                className="flex-1 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-100 transition shadow-sm cursor-pointer"
-              >
-                Load Dept Inbox
-              </button>
             </div>
-          ) : (
-            <button
-              onClick={fillOtp}
-              className="w-full py-2 bg-white border border-slate-200 text-blue-600 rounded-lg text-sm font-bold hover:bg-slate-100 transition shadow-sm cursor-pointer"
-            >
-              Generate Test Code: {expectedOtp}
-            </button>
-          )}
+
+            <div className="mb-7">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-700">
+                {step === "credentials" ? "Secure sign-in" : "Identity verification"}
+              </p>
+              <h2 className="mt-1.5 font-serif text-[27px] font-semibold leading-tight text-ink-900">
+                {step === "credentials"
+                  ? "Sign in to the registry"
+                  : "Enter your verification code"}
+              </h2>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-ink-500">
+                {step === "credentials"
+                  ? "Officers sign in with their official Ministry address. Access is recorded in the audit ledger."
+                  : `A six-digit code was issued to the authenticator registered to ${pending?.email}.`}
+              </p>
+            </div>
+
+            {error ? (
+              <div
+                role="alert"
+                className="mb-5 flex items-start gap-2.5 rounded-lg border border-danger-500/25 bg-danger-50 px-3.5 py-3 text-[12.5px] font-medium text-danger-700"
+              >
+                <ShieldX className="mt-px h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            ) : null}
+
+            {step === "credentials" ? (
+              <form onSubmit={handleCredentials} className="space-y-4">
+                <Field label="Official email address" htmlFor="login-email" required>
+                  <TextInput
+                    id="login-email"
+                    type="email"
+                    autoComplete="username"
+                    placeholder="name@mict.gov.zw"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    className="h-10"
+                    required
+                  />
+                </Field>
+                <Field label="Password" htmlFor="login-password" hint="Forgot password?" required>
+                  <div className="relative">
+                    <Lock
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300"
+                      strokeWidth={1.8}
+                    />
+                    <TextInput
+                      id="login-password"
+                      type="password"
+                      autoComplete="current-password"
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      className="h-10 pl-9"
+                      required
+                    />
+                  </div>
+                </Field>
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  iconRight={ArrowRight}
+                  className="mt-1"
+                >
+                  Continue
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerify} className="space-y-5">
+                <div>
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <p className="text-[12.5px] font-semibold text-ink-700">
+                      Six-digit code
+                    </p>
+                    <span className="rounded bg-gold-100 px-1.5 py-0.5 font-mono text-[11.5px] font-semibold tracking-wider text-warn-700 ring-1 ring-inset ring-gold-500/30">
+One-time code · {expected}
+                    </span>
+                  </div>
+                  <div className="flex gap-2" role="group" aria-label="Verification code">
+                    {otp.map((digit, index) => (
+                      <input
+                        key={index}
+                        ref={(node) => {
+                          otpRefs.current[index] = node;
+                        }}
+                        inputMode="numeric"
+                        autoComplete={index === 0 ? "one-time-code" : "off"}
+                        maxLength={6}
+                        aria-label={`Digit ${index + 1}`}
+                        value={digit}
+                        onChange={(event) => handleOtpChange(index, event.target.value)}
+                        onKeyDown={(event) => handleOtpKey(index, event)}
+                        className={cx(
+                          "tabular h-12 w-full min-w-0 flex-1 rounded-control border bg-white text-center text-[19px] font-semibold text-ink-900 shadow-[inset_0_1px_1px_rgba(27,36,48,0.04)] transition focus:outline-none focus:ring-[3px]",
+                          digit
+                            ? "border-forest-500/60 focus:border-forest-500 focus:ring-forest-500/15"
+                            : "border-paper-line-strong hover:border-ink-300 focus:border-forest-500 focus:ring-forest-500/15",
+                        )}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setStep("credentials");
+                      setError("");
+                    }}
+                    aria-label="Back to sign-in"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="flex-1"
+                    disabled={otp.join("").length !== 6}
+                    icon={KeyRound}
+                  >
+                    Verify and sign in
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="mt-8 border-t border-paper-line pt-5">
+              <p className="mb-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-400">
+                Prototype directory · pick an officer
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {PROFILES.map((account) => (
+                  <button
+                    key={account.key}
+                    type="button"
+                    onClick={() => applyProfile(account)}
+                    className={cx(
+                      "rounded-lg border px-2.5 py-2 text-left transition",
+                      profileKey === account.key
+                        ? "border-forest-500/50 bg-forest-50"
+                        : "border-paper-line-strong bg-white hover:border-ink-300 hover:bg-paper-raised",
+                    )}
+                  >
+                    <span className="block text-[12px] font-semibold text-ink-800">
+                      {account.label}
+                    </span>
+                    <span className="block text-[10.5px] leading-tight text-ink-400">
+                      {account.detail}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 text-[10.5px] leading-snug text-ink-400">
+                The shared prototype password is pre-filled. Your one-time code
+                appears on the next screen.
+              </p>
+            </div>
+          </div>
+
+          <p className="relative mx-auto mt-10 w-full max-w-[400px] text-center text-[10.5px] leading-relaxed text-ink-400">
+            Authorised use only. All access to Ministry records is logged in
+            accordance with the Public Archives and Records Management Act.
+          </p>
         </div>
       </div>
     </div>

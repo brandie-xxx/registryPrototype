@@ -1,354 +1,580 @@
-import React, { useState } from "react";
-import { registryStats, folders, recentActivity } from "../data/mockData";
+import { useState } from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CalendarClock,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  Download,
+  FileClock,
+  FolderTree,
+  MapPin,
+  ScanLine,
+  Send,
+  ShieldCheck,
+  Stamp,
+} from "lucide-react";
+import { cx } from "../lib/cx";
+import {
+  activity,
+  firstNameOf,
+  formatDate,
+  formatDateTime,
+  formatRelative,
+  initialsOf,
+  queues,
+  records,
+  registryStats,
+  routes,
+} from "../data/registry";
+import Avatar from "../components/Avatar";
+import Badge, { StatusBadge } from "../components/Badge";
+import Button from "../components/Button";
+import {
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+} from "../components/Card";
+import { SegmentedControl } from "../components/Controls";
+import DataTable from "../components/DataTable";
 
-export default function Dashboard({ onNavigate }) {
-  const [tableFilter, setTableFilter] = useState("All");
-  const activeRoutes = folders.filter((f) => f.checkedOutTo !== null);
+/* --------------------------------------------------------------------------
+   Small building blocks
+   -------------------------------------------------------------------------- */
 
-  const displayedRoutes = activeRoutes.filter((folder) => {
-    if (tableFilter === "All") return true;
-    const edmsStatus = folder.status === "Overdue" ? "Unread" : "Dispatched";
-    return edmsStatus === tableFilter;
-  });
+function Metric({ label, value, delta, tone, note, icon: Icon }) {
+  const tones = {
+    forest: "text-forest-700 bg-forest-50 ring-forest-600/15",
+    ink: "text-ink-700 bg-ink-900/[0.05] ring-ink-900/10",
+    warn: "text-warn-700 bg-warn-50 ring-warn-500/20",
+    danger: "text-danger-700 bg-danger-50 ring-danger-500/20",
+  };
+  return (
+    <div className="group relative flex h-full flex-col justify-between gap-4 px-5 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+          {label}
+        </p>
+        {Icon ? (
+          <span
+            className={cx(
+              "flex h-7 w-7 items-center justify-center rounded-md ring-1 ring-inset",
+              tones[tone] ?? tones.ink,
+            )}
+          >
+            <Icon className="h-3.5 w-3.5" strokeWidth={2} />
+          </span>
+        ) : null}
+      </div>
+      <div>
+        <p className="tabular text-[28px] font-semibold leading-none tracking-tight text-ink-900">
+          {typeof value === "number" ? value.toLocaleString("en-GB") : value}
+        </p>
+        <p className="mt-2 flex items-center gap-1.5 text-[11.5px] leading-tight text-ink-400">
+          {delta ? (
+            <span
+              className={cx(
+                "inline-flex items-center gap-0.5 font-semibold",
+                delta.positive ? "text-forest-600" : "text-danger-600",
+              )}
+            >
+              {delta.positive ? "▲" : "▼"} {delta.value}
+            </span>
+          ) : null}
+          {note}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function QueueRow({ item, onSelect }) {
+  const tones = {
+    danger: "text-danger-600 bg-danger-50 ring-danger-500/20",
+    warning: "text-warn-700 bg-warn-50 ring-warn-500/25",
+    neutral: "text-ink-600 bg-ink-900/[0.05] ring-ink-900/10",
+  };
+  const icons = {
+    danger: CircleAlert,
+    warning: Clock3,
+    neutral: FileClock,
+  };
+  const Icon = icons[item.tone];
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(item)}
+      className="group flex w-full items-center gap-3.5 px-5 py-3.5 text-left transition hover:bg-paper-raised"
+    >
+      <span
+        className={cx(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset",
+          tones[item.tone],
+        )}
+      >
+        <Icon className="h-4 w-4" strokeWidth={1.9} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span className="tabular text-[19px] font-semibold leading-none text-ink-900">
+            {item.count}
+          </span>
+          <span className="truncate text-[13px] font-semibold text-ink-800">
+            {item.label}
+          </span>
+        </span>
+        <span className="mt-1 line-clamp-2 block text-[11.5px] leading-snug text-ink-400">
+          {item.detail}
+        </span>
+      </span>
+      <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-300 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink-600" />
+    </button>
+  );
+}
+
+const ACTIVITY_LOOK = {
+  issue: { icon: Send, tone: "bg-info-50 text-info-600 ring-info-500/20" },
+  receipt: { icon: CheckCircle2, tone: "bg-forest-50 text-forest-700 ring-forest-600/20" },
+  overdue: { icon: Clock3, tone: "bg-danger-50 text-danger-600 ring-danger-500/20" },
+  return: { icon: Stamp, tone: "bg-gold-100 text-warn-700 ring-gold-500/25" },
+};
+
+function ActivityRow({ event }) {
+  const look = ACTIVITY_LOOK[event.kind] ?? ACTIVITY_LOOK.issue;
+  const Icon = look.icon;
+  return (
+    <li className="flex gap-3 px-5 py-3.5">
+      <span
+        className={cx(
+          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset",
+          look.tone,
+        )}
+      >
+        <Icon className="h-3.5 w-3.5" strokeWidth={2.1} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] leading-snug text-ink-800">
+          <span className="font-semibold text-ink-900">{event.actor}</span>{" "}
+          {event.verb}{" "}
+          <span className="font-medium text-ink-700">{event.recordId}</span>
+        </p>
+        <p className="mt-0.5 truncate text-[11.5px] text-ink-400">
+          {event.counterparty} · {formatRelative(event.at)}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+/* --------------------------------------------------------------------------
+   Screen
+   -------------------------------------------------------------------------- */
+
+export default function Dashboard({ user, onNavigate, readOnly }) {
+  const [routeFilter, setRouteFilter] = useState("all");
+
+  const clock = new Date("2026-12-08T15:42:00+02:00");
+  const greeting =
+    clock.getHours() < 12 ? "Good morning" : clock.getHours() < 17 ? "Good afternoon" : "Good evening";
+  const firstName = firstNameOf(user.name);
+
+  const activeRoutes = routes.filter((route) =>
+    routeFilter === "all"
+      ? true
+      : routeFilter === "unread"
+        ? route.state === "Unread"
+        : route.state === "Dispatched",
+  );
+
+  const handleQueue = (item) => {
+    if (item.filter) {
+      setRouteFilter(item.filter === "Unread" ? "unread" : "dispatched");
+      return;
+    }
+    onNavigate(item.destination);
+  };
+
+  const dispatchedToday = records.filter((record) => record.dispatchedToday).length;
 
   return (
-    <div className="min-h-screen bg-[#F2EEE3] font-sans">
-      {/* Official Branded Header */}
-      <header className="bg-[#008000] text-white border-b-4 border-[#FFDB58]">
-        <div className="max-w-7xl mx-auto px-8 py-6 flex items-center justify-between gap-6">
-          <div className="flex items-center gap-6">
-            {/* <div className="h-14 w-14 shrink-0 bg-white rounded-full border-2 border-[#FFDB58] flex items-center justify-center text-[10px] font-black text-[#008000] text-center leading-tight">
-              ZIM
-              <br />
-              COAT
-            </div> */}
-            <img
-              src="/coatOfArms.png"
-              alt="Zimbabwe Coat of Arms"
-              className="h-14 w-14 shrink-0 bg-white rounded-full border-2 border-[#FFDB58] object-contain p-1"
-            />
-            <div className="flex items-center gap-4 border-l border-white/30 pl-6">
-              <div>
-                <h1 className="text-2xl font-bold leading-tight">
-                  Electronic Document Management
-                </h1>
-                <p className="text-sm text-green-100 mt-0.5">
-                  Ministry of Information Communication Technology Postal and
-                  Courier Services
-                </p>
-              </div>
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      {/* ---------------------------------------------------------------- */}
+      {/* Station strip                                                      */}
+      {/* ---------------------------------------------------------------- */}
+      <section className="reveal relative overflow-hidden rounded-card border border-paper-line-strong bg-ink-950 text-white shadow-raised">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage:
+              "radial-gradient(85% 140% at 100% 0%, rgba(31,106,48,0.55) 0%, transparent 55%), radial-gradient(60% 120% at 0% 100%, rgba(191,151,28,0.14) 0%, transparent 60%)",
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="texture-hatch pointer-events-none absolute inset-y-0 right-0 w-1/3 opacity-[0.07]"
+        />
+
+        <div className="relative flex flex-col gap-7 p-6 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-forest-400 opacity-70" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-forest-300" />
+              </span>
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/55">
+                Registry station · open ·{" "}
+                <span className="tabular text-white/80">{formatDateTime(clock)}</span>
+              </p>
             </div>
-          </div>
+            <h1 className="mt-3 font-serif text-[27px] font-semibold leading-tight sm:text-[31px]">
+              {greeting}, {firstName}.
+            </h1>
+            <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-white/55">
+              {readOnly
+                ? "You are viewing the register in oversight mode. Issuing, receiving and amendments stay with the registry desk."
+                : `${queues[0].count} dispatches are unread and ${registryStats.overdue} folders are past their return date. Clear the desk before close of business.`}
+            </p>
 
-          <div className="flex items-center gap-3">
-            <div>
-              <input
-                type="text"
-                placeholder="Search digitized records..."
-                className="w-64 bg-white/10 text-sm text-white placeholder:text-green-100 px-4 py-2.5 border border-white/20 focus:outline-none focus:border-[#FFDB58] transition"
-              />
-            </div>
-            <button
-              onClick={() => onNavigate("intake")}
-              className="bg-[#1E2B3C] text-[#FFDB58] text-sm font-bold px-5 py-2.5 hover:bg-[#26374C] transition shadow-sm cursor-pointer"
-            >
-              Intake New Document
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-8 py-8">
-        {/* 1. EDMS HEALTH */}
-        <div className="bg-white border border-[#DDD5BE] mb-6 grid grid-cols-2 md:grid-cols-4 divide-x divide-[#E4DECC] shadow-sm">
-          <Stat
-            label="Total Digitized Records"
-            value={registryStats.totalFolders}
-          />
-          <Stat
-            label="Routed Successfully"
-            value={registryStats.availableInRegistry}
-            tint="#166534"
-          />
-          <Stat
-            label="Pending Read Receipts"
-            value={registryStats.currentlyCheckedOut}
-            tint="#8A6D00"
-          />
-          <Stat
-            label="Urgent Unread Alerts"
-            value={registryStats.overdue}
-            tint={registryStats.overdue > 0 ? "#dc2626" : undefined}
-            flag={registryStats.overdue > 0}
-          />
-        </div>
-
-        {/* 2. ATTENTION REQUIRED */}
-        <div className="mb-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <ActionCard
-            count={4}
-            label="Urgent Unread"
-            action="Filter unread"
-            theme="danger"
-            onClick={() => setTableFilter("Unread")}
-          />
-          <ActionCard
-            count={7}
-            label="Pending Receipts"
-            action="Filter pending"
-            theme="warning"
-            onClick={() => setTableFilter("Dispatched")}
-          />
-          <ActionCard
-            count={3}
-            label="Drafts / Unrouted"
-            action="Complete intake"
-            theme="neutral"
-            onClick={() => onNavigate("intake")}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-          {/* 3. ACTIVE ROUTING TABLE */}
-          <div className="lg:col-span-2 bg-white border border-[#DDD5BE] shadow-sm flex flex-col">
-            <div className="flex items-baseline justify-between px-6 pt-5 pb-4 border-b border-[#DDD5BE] bg-[#FAF8F1]">
-              <div className="flex items-center gap-3">
-                <h2 className="text-lg font-bold text-[#1E2B3C]">
-                  Active Routing Status
-                </h2>
-                {tableFilter !== "All" && (
-                  <button
-                    onClick={() => setTableFilter("All")}
-                    className="text-xs font-bold text-[#dc2626] bg-red-50 border border-[#dc2626] px-2 py-0.5 cursor-pointer"
-                  >
-                    Clear Filter: {tableFilter} x
-                  </button>
-                )}
-              </div>
-              <button
-                onClick={() => onNavigate("repository")}
-                className="text-sm font-semibold text-[#008000] hover:underline cursor-pointer"
-              >
-                View document repository
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="text-sm font-semibold text-[#5B5240] border-b border-[#DDD5BE]">
-                    <th className="font-semibold px-6 py-3">Tracking ID</th>
-                    <th className="font-semibold py-3">Routed To</th>
-                    <th className="font-semibold py-3">Status</th>
-                    <th className="font-semibold py-3 pr-6 text-right">
-                      Dispatch Date
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {displayedRoutes.map((folder, i) => (
-                    <tr
-                      key={folder.id}
-                      className={`hover:bg-[#F7F4EA] transition ${i !== displayedRoutes.length - 1 ? "border-b border-[#EDE7D6]" : ""}`}
-                    >
-                      <td className="px-6 py-4">
-                        <p className="text-sm font-bold text-[#1E2B3C]">
-                          {folder.id}
-                        </p>
-                        <p className="text-sm text-[#6B7280] truncate max-w-[220px]">
-                          {folder.title}
-                        </p>
-                      </td>
-                      <td className="py-4 pr-4">
-                        <p className="text-sm font-semibold text-[#1E2B3C]">
-                          {folder.checkedOutTo.entity}
-                        </p>
-                        <p className="text-sm text-[#6B7280]">
-                          {folder.checkedOutTo.name}
-                        </p>
-                      </td>
-                      <td className="py-4">
-                        <StatusBadge
-                          status={
-                            folder.status === "Overdue"
-                              ? "Unread"
-                              : "Dispatched"
-                          }
-                        />
-                      </td>
-                      <td className="py-4 pr-6 text-right">
-                        <p
-                          className={`text-sm font-bold ${folder.status === "Overdue" ? "text-[#dc2626]" : "text-[#1E2B3C]"}`}
-                        >
-                          {new Date(
-                            folder.checkedOutTo.expectedReturn,
-                          ).toLocaleDateString()}
-                        </p>
-                      </td>
-                    </tr>
-                  ))}
-                  {displayedRoutes.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan="4"
-                        className="px-6 py-8 text-center text-sm font-bold text-[#8B7F63]"
-                      >
-                        No routed documents match the current filter.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* 4. RECENT ACTIVITY */}
-          <div className="bg-white border border-[#DDD5BE] shadow-sm flex flex-col">
-            <div className="px-6 pt-5 pb-4 border-b border-[#DDD5BE] bg-[#FAF8F1]">
-              <h2 className="text-lg font-bold text-[#1E2B3C]">
-                System Activity Log
-              </h2>
-            </div>
-            <div className="px-4 py-4 space-y-3 flex-1">
-              {recentActivity.map((activity) => (
-                <div
-                  key={activity.id}
-                  className="border border-[#E4DECC] bg-white px-4 py-3"
+            {!readOnly ? (
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <Button
+                  variant="gold"
+                  onClick={() => onNavigate("intake")}
+                  icon={ScanLine}
                 >
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <StatusDot status={activityStatus(activity.action)} />
-                    <span className="text-sm font-bold text-[#1E2B3C]">
-                      {activityStatus(activity.action)}
-                    </span>
+                  Start intake
+                </Button>
+                <Button
+                  variant="ink"
+                  className="border-white/15 bg-white/[0.06] text-white hover:bg-white/[0.12]"
+                  onClick={() => onNavigate("repository")}
+                  icon={FolderTree}
+                >
+                  Open repository
+                </Button>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Signature: today's tally in a ledger strip */}
+          <div className="w-full shrink-0 lg:w-[320px]">
+            <div className="rounded-lg border border-white/10 bg-white/[0.04] backdrop-blur-sm">
+              <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/45">
+                  Today at the desk
+                </p>
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-white/25 bg-white/10">
+                  <ShieldCheck className="h-3 w-3 text-gold-300" strokeWidth={2} />
+                </span>
+              </div>
+              <dl className="grid grid-cols-3 divide-x divide-white/10">
+                {[
+                  ["Issued", dispatchedToday + 6],
+                  ["Received", 9],
+                  ["Dispatched", 11],
+                ].map(([label, value]) => (
+                  <div key={label} className="px-4 py-3.5">
+                    <dt className="text-[10.5px] font-medium uppercase tracking-wider text-white/40">
+                      {label}
+                    </dt>
+                    <dd className="tabular mt-1 text-[21px] font-semibold leading-none">
+                      {value}
+                    </dd>
                   </div>
-                  <div className="mb-1">
-                    <span className="text-sm font-bold text-[#1E2B3C]">
-                      {activity.folderId}
-                    </span>
-                  </div>
-                  <p className="text-sm font-medium text-[#374151] mb-2">
-                    {formatActivityText(activity.action, activity.target)}
+                ))}
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------------------- */}
+      {/* Metrics                                                            */}
+      {/* ---------------------------------------------------------------- */}
+      <section className="reveal reveal-1 mt-5 overflow-hidden rounded-card border border-paper-line bg-white shadow-card">
+        <div className="grid grid-cols-2 divide-x divide-y divide-paper-line lg:grid-cols-4 lg:divide-y-0">
+          <Metric
+            label="Folders indexed"
+            value={registryStats.totalFolders}
+            note={`${registryStats.registeredThisMonth} added this month`}
+            delta={{ value: "1.4%", positive: true }}
+            tone="ink"
+            icon={ShieldCheck}
+          />
+          <Metric
+            label="On the shelf"
+            value={registryStats.availableInRegistry}
+            note="Verified in the last sweep"
+            tone="forest"
+            icon={CheckCircle2}
+          />
+          <Metric
+            label="In active custody"
+            value={registryStats.currentlyCheckedOut}
+            note="Issued to officers & ministries"
+            tone="ink"
+            icon={Send}
+          />
+          <Metric
+            label="Overdue returns"
+            value={registryStats.overdue}
+            note="Escalated to the registrar"
+            tone="danger"
+            icon={CalendarClock}
+          />
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------------------- */}
+      {/* Main grid                                                          */}
+      {/* ---------------------------------------------------------------- */}
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-5">
+          {/* Dispatch register */}
+          <Card className="reveal reveal-2 overflow-hidden">
+            <CardHeader
+              title="Registered dispatches"
+              description="Every record that has left the registry."
+              actions={
+                <SegmentedControl
+                  label="Filter dispatches"
+                  value={routeFilter}
+                  onChange={setRouteFilter}
+                  options={[
+                    { value: "all", label: "All", count: routes.length },
+                    { value: "dispatched", label: "Pending", count: 2 },
+                    { value: "unread", label: "Unread", count: 1 },
+                  ]}
+                />
+              }
+            />
+            <DataTable
+              caption="Registered dispatches"
+              rows={activeRoutes}
+              getRowKey={(row) => row.recordId}
+              minWidth={640}
+              columns={[
+                {
+                  key: "record",
+                  header: "Record",
+                  render: (row) => (
+                    <div className="min-w-0 whitespace-nowrap">
+                      <p className="tabular font-semibold text-ink-900">
+                        {row.recordId}
+                        <span className="ml-2 inline-flex align-middle sm:hidden">
+                          <StatusBadge status={row.state} />
+                        </span>
+                      </p>
+                      <p className="mt-0.5 max-w-[230px] truncate text-[12px] text-ink-400">
+                        {row.title}
+                      </p>
+                    </div>
+                  ),
+                },
+                {
+                  key: "to",
+                  header: "Routed to",
+                  className: "hidden sm:table-cell",
+                  render: (row) => (
+                    <div className="flex items-center gap-2.5">
+                      <Avatar
+                        initials={initialsOf(row.officer)}
+                        name={row.officer}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-medium text-ink-800">{row.to}</p>
+                        <p className="text-[11.5px] text-ink-400">{row.officer}</p>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "state",
+                  header: "Status",
+                  className: "hidden sm:table-cell",
+                  render: (row) => <StatusBadge status={row.state} />,
+                },
+                {
+                  key: "due",
+                  header: "Return due",
+                  align: "right",
+                  className: "hidden md:table-cell",
+                  render: (row) => (
+                    <div className="whitespace-nowrap">
+                      <p
+                        className={cx(
+                          "tabular text-[13px] font-semibold",
+                          row.lateness > 0 ? "text-danger-600" : "text-ink-800",
+                        )}
+                      >
+                        {formatDate(row.dueAt)}
+                      </p>
+                      <p
+                        className={cx(
+                          "text-[11px]",
+                          row.lateness > 0 ? "text-danger-500" : "text-ink-400",
+                        )}
+                      >
+                        {row.lateness > 0 ? `${row.lateness} days overdue` : "Return expected"}
+                      </p>
+                    </div>
+                  ),
+                },
+              ]}
+              empty={
+                <div className="mx-auto max-w-xs">
+                  <CheckCircle2 className="mx-auto h-6 w-6 text-forest-600" strokeWidth={1.7} />
+                  <p className="mt-2 text-[13px] font-semibold text-ink-800">
+                    Nothing in this queue
                   </p>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#6B7280]">
-                    <span>{activity.time}</span>
-                    <span>·</span>
-                    <span>{activity.clerk}</span>
+                  <p className="mt-1 text-[12px] text-ink-400">
+                    Dispatches will appear here as they are issued.
+                  </p>
+                </div>
+              }
+            />
+            <CardFooter className="justify-between">
+              <p className="text-[11.5px] text-ink-400">
+                Showing {activeRoutes.length} of {routes.length} open dispatches
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconRight={ArrowRight}
+                onClick={() => onNavigate("repository")}
+              >
+                View the full register
+              </Button>
+            </CardFooter>
+          </Card>
+
+          {/* Needs attention + activity */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <Card className="reveal reveal-3 overflow-hidden">
+              <CardHeader
+                title="Needs attention"
+                description="Grouped by what the desk must do next."
+                actions={
+                  <Badge tone="danger" size="sm">
+                    {queues.reduce((sum, q) => sum + q.count, 0)} open
+                  </Badge>
+                }
+                className="items-start"
+              />
+              <div className="divide-y divide-paper-line">
+                {queues.map((item) => (
+                  <QueueRow key={item.key} item={item} onSelect={handleQueue} />
+                ))}
+              </div>
+            </Card>
+
+            <Card className="reveal reveal-4 overflow-hidden">
+              <CardHeader
+                title="Audit trail"
+                description="Latest custody events, newest first."
+                className="items-start"
+                actions={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={Download}
+                    aria-label="Export audit trail"
+                    onClick={() => onNavigate("logs")}
+                  >
+                    Export
+                  </Button>
+                }
+              />
+              <ul className="divide-y divide-paper-line">
+                {activity.slice(0, 5).map((event) => (
+                  <ActivityRow key={event.id} event={event} />
+                ))}
+              </ul>
+              <CardFooter>
+                <p className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
+                  <MapPin className="h-3 w-3" /> Harare · Registry terminal 3
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconRight={ArrowRight}
+                  onClick={() => onNavigate("logs")}
+                >
+                  Full trail
+                </Button>
+              </CardFooter>
+            </Card>
+          </div>
+        </div>
+
+        {/* Side rail ----------------------------------------------------- */}
+        <aside className="min-w-0 space-y-5">
+          <Card className="reveal reveal-2 overflow-hidden">
+            <div className="texture-hatch relative border-b border-paper-line bg-paper-raised px-5 py-4">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-400">
+                Standing notice
+              </p>
+              <p className="mt-1.5 font-serif text-[16px] font-semibold leading-snug text-ink-900">
+                Returns past their due date must be escalated within 48 hours.
+              </p>
+            </div>
+            <CardBody className="space-y-3 pt-4">
+              {[
+                ["Verify folio count on every return", "A missing folio is a discrepancy, not a delay."],
+                ["Scan, never retype, tracking IDs", "Manual entry caused 62% of last quarter's misrouting."],
+                ["Seal confidential folders before issue", "Confidential records leave only in a sealed jacket."],
+              ].map(([title, copy]) => (
+                <div key={title} className="flex gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-forest-600" strokeWidth={2} />
+                  <div>
+                    <p className="text-[12.5px] font-semibold text-ink-800">{title}</p>
+                    <p className="text-[11.5px] leading-snug text-ink-400">{copy}</p>
                   </div>
                 </div>
               ))}
-            </div>
-            <button className="w-full py-3 border-t border-[#DDD5BE] text-sm font-semibold text-[#374151] hover:bg-[#F7F4EA] transition cursor-pointer">
-              View full audit trail
-            </button>
-          </div>
-        </div>
-      </main>
-    </div>
-  );
-}
+            </CardBody>
+          </Card>
 
-// Helper components remain exactly the same
-function Stat({ label, value, tint, flag }) {
-  return (
-    <div className="px-6 py-5">
-      <p className="text-sm font-semibold text-[#5B5240] mb-1.5">{label}</p>
-      <div className="flex items-center gap-2">
-        <p className="text-3xl font-bold" style={{ color: tint ?? "#1E2B3C" }}>
-          {typeof value === "number" ? value.toLocaleString() : value}
-        </p>
-        {flag && <StatusDot status="Unread" />}
+          <Card className="reveal reveal-3 overflow-hidden">
+            <CardHeader title="Custody by holder" description="Where the register's folders currently sit." />
+            <CardBody className="space-y-3.5 pt-4">
+              {[
+                { name: "Registry vaults", value: 18210, total: 18452, tone: "bg-forest-600" },
+                { name: "Ministry departments", value: 168, total: 18452, tone: "bg-gold-400" },
+                { name: "External ministries", value: 56, total: 18452, tone: "bg-info-500" },
+                { name: "Unaccounted", value: 18, total: 18452, tone: "bg-danger-500" },
+              ].map((row) => (
+                <div key={row.name}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-[12.5px] font-medium text-ink-700">{row.name}</p>
+                    <p className="tabular text-[12px] font-semibold text-ink-900">
+                      {row.value.toLocaleString("en-GB")}
+                      <span className="ml-1.5 font-normal text-ink-400">
+                        {((row.value / row.total) * 100).toFixed(1)}%
+                      </span>
+                    </p>
+                  </div>
+                  {/* Holdings are dominated by the vault, so counts are shown
+                      separately from a proportional bar that stays legible. */}
+                  <div className="mt-1.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-ink-900/[0.05]">
+                    <div
+                      className={cx("h-full rounded-full", row.tone)}
+                      style={{ width: `${Math.max(4, (row.value / row.total) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </CardBody>
+            <CardFooter>
+              <p className="text-[11.5px] text-ink-400">Reconciled 08 Dec 2026, 07:00</p>
+            </CardFooter>
+          </Card>
+        </aside>
       </div>
     </div>
   );
-}
-
-function ActionCard({ count, label, action, theme, onClick }) {
-  // Styles updated to remove 3D/colored backgrounds and enforce a solid white card with a colored border outline.
-  const styles = {
-    danger: {
-      card: "border border-[#dc2626] bg-white text-[#dc2626]",
-      dot: "#dc2626",
-      count: "text-[#dc2626]",
-      button: "text-[#dc2626] hover:text-red-800",
-    },
-    warning: {
-      card: "border border-[#8A6D00] bg-white text-[#8A6D00]",
-      dot: "#8A6D00",
-      count: "text-[#8A6D00]",
-      button: "text-[#8A6D00] hover:text-yellow-900",
-    },
-    neutral: {
-      card: "border border-[#1E2B3C] bg-white text-[#1E2B3C]",
-      dot: "#1E2B3C",
-      count: "text-[#1E2B3C]",
-      button: "text-[#1E2B3C] hover:text-[#008000]",
-    },
-  }[theme];
-
-  return (
-    <div
-      onClick={onClick}
-      className={`px-5 py-4 shadow-sm transition hover:shadow-md cursor-pointer flex flex-col justify-between gap-3 ${styles.card}`}
-    >
-      <div className="flex items-center gap-2">
-        <StatusDot color={styles.dot} />
-        <span className="text-sm font-bold tracking-wide uppercase">
-          {label}
-        </span>
-      </div>
-      <div className="flex items-baseline justify-between gap-4">
-        <p className={`text-3xl font-black leading-none ${styles.count}`}>
-          {count}
-        </p>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onClick && onClick();
-          }}
-          className={`text-sm font-bold hover:underline whitespace-nowrap cursor-pointer ${styles.button}`}
-        >
-          {action} →
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function StatusBadge({ status }) {
-  return (
-    <span className="inline-flex items-center gap-2 text-sm font-bold text-[#1E2B3C]">
-      <StatusDot status={status} />
-      <span>{status}</span>
-    </span>
-  );
-}
-
-function StatusDot({ status, color }) {
-  const statusColors = {
-    "Read Receipt": "#008000",
-    Dispatched: "#8A6D00",
-    Unread: "#dc2626",
-    "Routing error": "#f1ab12",
-  };
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-      style={{ backgroundColor: color ?? statusColors[status] ?? "#6B7280" }}
-    />
-  );
-}
-
-function activityStatus(action) {
-  if (action === "CHECK-OUT") return "Dispatched";
-  if (action === "CHECK-IN") return "Read Receipt";
-  return "Routing error";
-}
-
-function formatActivityText(action, target) {
-  if (action === "CHECK-OUT") return `Digitally routed to ${target}`;
-  if (action === "CHECK-IN")
-    return `Opened and viewed by ${target.replace(/^returned by\s+/i, "")}`;
-  return `Failed to route: ${target}`;
 }

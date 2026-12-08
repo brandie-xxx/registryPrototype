@@ -1,364 +1,584 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import {
-  UploadCloud,
+  ArrowRight,
+  BadgeCheck,
+  Check,
+  ChevronRight,
+  FileSearch,
   FileText,
-  Send,
   FolderOpen,
-  CheckCircle2,
-  Clock,
-  RotateCcw,
-  Building2,
-  AlertCircle,
-  Shield,
-  PlusCircle,
-  Trash2,
+  History,
   Lock,
+  LogOut,
+  MapPin,
+  Printer,
+  RotateCcw,
+  ScanLine,
+  ShieldCheck,
+  TriangleAlert,
 } from "lucide-react";
+import { cx } from "../lib/cx";
+import {
+  formatDateTime,
+  records as seedRecords,
+} from "../data/registry";
+import { ScreenHeader } from "../components/CoatOfArms";
+import Button from "../components/Button";
+import { Card, CardBody, CardFooter, CardHeader } from "../components/Card";
+import FormSection from "../components/FormSection";
+import {
+  Field,
+  SearchInput,
+  Select,
+  TextArea,
+  TextInput,
+} from "../components/Input";
+import Timeline from "../components/Timeline";
 
-export default function IntakeWorkspace() {
-  const [workflowStep, setWorkflowStep] = useState("UPLOAD");
-  const [uploadedFile, setUploadedFile] = useState(null);
-  const [dispatchReceipt, setDispatchReceipt] = useState(null);
+const STAGES = [
+  { key: "submission", label: "Submission" },
+  { key: "routing", label: "Routing" },
+  { key: "despatch", label: "Despatch" },
+  { key: "receipt", label: "Read receipt" },
+];
 
-  const [documentData, setDocumentData] = useState({
+function Stepper({ current }) {
+  const index = STAGES.findIndex((stage) => stage.key === current);
+  return (
+    <ol className="flex flex-wrap items-center gap-y-2">
+      {STAGES.map((stage, i) => {
+        const done = i < index;
+        const active = i === index;
+        return (
+          <li key={stage.key} className="flex items-center">
+            <span
+              className={cx(
+                "flex items-center gap-2 text-[12px] font-semibold",
+                active ? "text-ink-900" : done ? "text-forest-700" : "text-ink-400",
+              )}
+              aria-current={active ? "step" : undefined}
+            >
+              <span
+                className={cx(
+                  "tabular flex h-5.5 w-5.5 items-center justify-center rounded-full text-[10.5px] ring-1 ring-inset",
+                  active
+                    ? "bg-ink-900 text-white ring-ink-900"
+                    : done
+                      ? "bg-forest-50 text-forest-700 ring-forest-600/25"
+                      : "bg-white text-ink-400 ring-paper-line-strong",
+                )}
+              >
+                {done ? <Check className="h-3 w-3" strokeWidth={3} /> : i + 1}
+              </span>
+              {stage.label}
+            </span>
+            {i < STAGES.length - 1 ? (
+              <ChevronRight className="mx-2 h-3.5 w-3.5 text-ink-300" aria-hidden="true" />
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export default function IntakeWorkspace({ onNavigate }) {
+  const [stage, setStage] = useState("submission");
+  const [error, setError] = useState("");
+  const [registered, setRegistered] = useState(null);
+
+  const [form, setForm] = useState({
     title: "",
     category: "Administrative",
-    folder: "General Correspondence",
-    securityLevel: "Internal",
-    urgency: "Standard",
+    classification: "Internal",
+    priority: "Standard",
+    pages: "",
+    shelf: "Registry Vault A · Shelf 1",
+    correspondent: "",
+    notes: "",
+    step1: "",
+    step2: "",
+    notify: true,
   });
 
-  const [routingChain, setRoutingChain] = useState([
-    { step: 1, destination: "" },
-  ]);
-
-  const handleSimulatedUpload = (e) => {
-    e.preventDefault();
-    setUploadedFile({
-      name: "scanned_document_001.pdf",
-      size: "2.4 MB",
-      type: "PDF Document",
-    });
-    setWorkflowStep("ROUTE");
+  const set = (key) => (event) => {
+    setForm((prev) => ({ ...prev, [key]: event.target.value }));
   };
 
-  const addRoutingStep = () => {
-    setRoutingChain([
-      ...routingChain,
-      { step: routingChain.length + 1, destination: "" },
-    ]);
+  const canRoute = form.title.trim().length > 3 && form.step1;
+
+  const handleAdmin = (event) => {
+    event.preventDefault();
+    if (!canRoute) {
+      setError("Give the record a title and at least one routing destination.");
+      return;
+    }
+    setError("");
+    setStage("despatch");
   };
 
-  const removeRoutingStep = (index) => {
-    const newChain = routingChain.filter((_, i) => i !== index);
-    setRoutingChain(newChain.map((item, i) => ({ ...item, step: i + 1 })));
+  const confirmDespatch = () => {
+    const trackingId = `MICT-EDMS-${String(880000 + Math.floor(Math.random() * 9999)).padStart(6, "0")}`;
+    setRegistered({ trackingId, at: new Date() });
+    setStage("receipt");
   };
 
-  const updateRoutingStep = (index, value) => {
-    const newChain = [...routingChain];
-    newChain[index].destination = value;
-    setRoutingChain(newChain);
-  };
-
-  const handleDispatch = (e) => {
-    e.preventDefault();
-    const now = new Date();
-    setDispatchReceipt({
-      id: `MICT-EDMS-${Math.floor(100000 + Math.random() * 900000)}`,
-      timestamp: now.toLocaleString(),
-      title: documentData.title,
-      destinations: routingChain.map((r) => r.destination).join(" ➔ "),
-      status: "Dispatched to Step 1",
-    });
-    setWorkflowStep("RECEIPT");
-  };
-
-  const resetWorkspace = () => {
-    setUploadedFile(null);
-    setDispatchReceipt(null);
-    setDocumentData({
+  const reset = () => {
+    setStage("submission");
+    setRegistered(null);
+    setForm({
       title: "",
       category: "Administrative",
-      folder: "General Correspondence",
-      securityLevel: "Internal",
-      urgency: "Standard",
+      classification: "Internal",
+      priority: "Standard",
+      pages: "",
+      shelf: "Registry Vault A · Shelf 1",
+      correspondent: "",
+      notes: "",
+      step1: "",
+      step2: "",
+      notify: true,
     });
-    setRoutingChain([{ step: 1, destination: "" }]);
-    setWorkflowStep("UPLOAD");
   };
 
   return (
-    <div className="min-h-screen bg-[#F2EEE3] font-sans pb-16">
-      {/* Official Branded Header */}
-      <header className="bg-[#008000] text-white border-b-4 border-[#FFDB58]">
-        <div className="max-w-4xl mx-auto px-6 py-6 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <div className="h-14 w-14 shrink-0 bg-white rounded-full border-2 border-[#FFDB58] flex items-center justify-center text-[10px] font-black text-[#008000] text-center leading-tight">
-              ZIM
-              <br />
-              COAT
-            </div>
-            <div className="flex items-center gap-4 border-l border-white/30 pl-6">
-              <div>
-                <h1 className="text-2xl font-bold leading-tight">
-                  Document Scanning & Routing
-                </h1>
-                <p className="text-sm text-green-100 mt-0.5">
-                  Ministry of Information Communication Technology Postal and
-                  Courier Services
-                </p>
-              </div>
-            </div>
-          </div>
-          {workflowStep !== "UPLOAD" && (
-            <button
-              onClick={resetWorkspace}
-              className="flex items-center gap-1.5 text-xs font-bold bg-[#1E2B3C] hover:bg-[#26374C] text-[#FFDB58] px-3 py-2 transition cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" /> Start New Intake
-            </button>
-          )}
-        </div>
-      </header>
+    <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <ScreenHeader
+        eyebrow="Records desk"
+        title="Intake & routing"
+        description="Scan a document, classify it against the file plan, then route it down the approval chain."
+        meta={
+          <>
+            <Stepper current={stage} />
+          </>
+        }
+        actions={
+          stage !== "submission" ? (
+            <Button variant="secondary" icon={RotateCcw} onClick={reset}>
+              Start another intake
+            </Button>
+          ) : (
+            <Button variant="ghost" onClick={() => onNavigate("dashboard")}>
+              Back to overview
+            </Button>
+          )
+        }
+      />
 
-      <main className="max-w-4xl mx-auto px-6 pt-8">
-        {workflowStep === "UPLOAD" && (
-          <div className="bg-white border border-[#DDD5BE] shadow-sm p-8 text-center">
-            <h2 className="text-xl font-bold text-[#1E2B3C] mb-2">
-              Digitize Physical File
-            </h2>
-            <p className="text-sm text-[#5B5240] mb-8">
-              Connect scanner or drag and drop a soft-copy file to begin the
-              routing lifecycle.
-            </p>
-            <div
-              className="border-2 border-dashed border-[#DDD5BE] bg-[#FAF8F1] rounded-lg p-12 flex flex-col items-center justify-center hover:bg-gray-50 transition cursor-pointer"
-              onClick={handleSimulatedUpload}
-            >
-              <UploadCloud className="h-16 w-16 text-[#8B7F63] mb-4" />
-              <p className="text-lg font-bold text-[#1E2B3C]">
-                Click to Upload or Scan Document
-              </p>
-              <p className="text-sm text-[#8B7F63] mt-2">
-                Supports PDF, DOCX, JPG (Max 50MB)
-              </p>
-              <button className="mt-6 bg-[#1E2B3C] text-[#FFDB58] px-6 py-2.5 text-sm font-bold uppercase tracking-wider hover:bg-[#26374C] transition">
-                Simulate File Upload
-              </button>
-            </div>
-          </div>
-        )}
+      <div className="mt-7 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="space-y-5">
+          {stage === "submission" ? (
+            <Card className="overflow-hidden">
+              <CardHeader
+                icon={ScanLine}
+                title="Digitise a physical file"
+                description="Use the plate scanner at the desk, or drop a PDF already prepared by the sending office."
+              />
+              <CardBody>
+                <button
+                  type="button"
+                  onClick={() => setStage("routing")}
+                  className="group flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-paper-line-strong bg-paper-raised px-6 py-12 text-center transition hover:border-forest-500/50 hover:bg-forest-50/40"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-ink-500 ring-1 ring-inset ring-paper-line-strong transition group-hover:text-forest-700 group-hover:ring-forest-600/25">
+                    <ScanLine className="h-5 w-5" strokeWidth={1.7} />
+                  </span>
+                  <span className="mt-1 text-[14px] font-semibold text-ink-900">
+                    Start a scan, or choose a file
+                  </span>
+                  <span className="text-[12px] text-ink-400">
+                    PDF, TIFF or JPEG · up to 50 MB per file
+                  </span>
+                  <span className="mt-3 rounded-control border border-paper-line-strong bg-white px-3 py-1.5 text-[12px] font-semibold text-ink-700 shadow-card">
+                    Open the scanner
+                  </span>
+                </button>
 
-        {workflowStep === "ROUTE" && uploadedFile && (
-          <div className="bg-white border border-[#DDD5BE] shadow-sm">
-            <div className="bg-[#FAF8F1] border-b border-[#DDD5BE] px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <FileText className="h-6 w-6 text-[#008000]" />
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#008000]">
-                    Document Digitized Successfully
-                  </p>
-                  <p className="text-sm font-bold text-[#1E2B3C]">
-                    {uploadedFile.name} ({uploadedFile.size})
+                <div className="mt-5 flex items-start gap-2.5 rounded-lg bg-info-50 px-3.5 py-3 text-[12px] leading-relaxed text-info-600 ring-1 ring-inset ring-info-500/15">
+                  <ShieldCheck className="mt-px h-4 w-4 shrink-0" strokeWidth={2} />
+                  <p>
+                    Every page is hashed and time-stamped on capture. If a folio is
+                    later replaced, the registry receives an alert.
                   </p>
                 </div>
-              </div>
-            </div>
+              </CardBody>
+            </Card>
+          ) : null}
 
-            <form onSubmit={handleDispatch} className="p-6 space-y-6">
-              <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider text-[#1E2B3C] mb-4 flex items-center gap-2 border-b border-[#DDD5BE] pb-2">
-                  <FolderOpen className="h-4 w-4" /> 1. Record Classification
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#5B5240] mb-1.5">
-                      Document Title / Subject *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={documentData.title}
-                      onChange={(e) =>
-                        setDocumentData({
-                          ...documentData,
-                          title: e.target.value,
-                        })
-                      }
-                      className="w-full p-3 border border-[#DDD5BE] bg-white text-sm font-bold text-[#1E2B3C] focus:outline-none focus:border-[#008000]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#5B5240] mb-1.5">
-                      Security Level
-                    </label>
-                    <select
-                      value={documentData.securityLevel}
-                      onChange={(e) =>
-                        setDocumentData({
-                          ...documentData,
-                          securityLevel: e.target.value,
-                        })
-                      }
-                      className="w-full p-3 border border-[#DDD5BE] bg-[#FAF8F1] text-sm font-semibold text-[#1E2B3C] focus:outline-none focus:border-[#008000]"
-                    >
-                      <option value="Public">Public (Unrestricted)</option>
-                      <option value="Internal">Internal (Ministry Only)</option>
-                      <option value="Confidential">
-                        Confidential (PIN Required)
-                      </option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#5B5240] mb-1.5">
-                      Urgency Indicator
-                    </label>
-                    <select
-                      value={documentData.urgency}
-                      onChange={(e) =>
-                        setDocumentData({
-                          ...documentData,
-                          urgency: e.target.value,
-                        })
-                      }
-                      className="w-full p-3 border border-[#DDD5BE] bg-[#FAF8F1] text-sm font-semibold text-[#1E2B3C] focus:outline-none focus:border-[#008000]"
-                    >
-                      <option value="Standard">Standard</option>
-                      <option value="Urgent">Urgent (Push Notification)</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider text-[#1E2B3C] mb-4 flex items-center gap-2 border-b border-[#DDD5BE] pb-2 mt-4">
-                  <Send className="h-4 w-4" /> 2. Digital Routing & Approvals
-                </h3>
-                <div className="space-y-3 border border-[#DDD5BE] p-4 bg-[#FAF8F1]">
-                  {routingChain.map((route, index) => (
-                    <div key={index} className="flex items-center gap-3">
-                      <span className="h-8 w-8 shrink-0 bg-[#1E2B3C] text-white flex items-center justify-center font-bold text-sm">
-                        {route.step}
-                      </span>
-                      <select
+          {stage === "routing" ? (
+            <Card className="overflow-hidden">
+              <CardHeader
+                icon={FolderOpen}
+                title="Classify the record"
+                description="These details become the catalogue entry in the file plan."
+                actions={
+                  <span className="inline-flex items-center gap-1.5 rounded-control bg-paper-raised px-2.5 py-1 text-[11.5px] font-semibold text-ink-600 ring-1 ring-inset ring-paper-line">
+                    <span className="h-1.5 w-1.5 rounded-full bg-forest-500" />
+                    {form.pages ? `${form.pages} folios captured` : "Capture ready"}
+                  </span>
+                }
+              />
+              <form onSubmit={handleAdmin}>
+                <CardBody className="space-y-7">
+                  <FormSection
+                    step={1}
+                    title="Catalogue entry"
+                    description="Record how the document should be found later."
+                  >
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <Field
+                        label="Document title"
+                        htmlFor="intake-title"
                         required
-                        value={route.destination}
-                        onChange={(e) =>
-                          updateRoutingStep(index, e.target.value)
-                        }
-                        className="flex-1 p-2.5 border border-[#DDD5BE] bg-white text-sm font-bold text-[#1E2B3C] focus:outline-none focus:border-[#008000]"
+                        className="sm:col-span-2"
                       >
-                        <option value="" disabled>
-                          Select department or officer...
-                        </option>
-                        <option value="Central Computing Services (Director)">
-                          Central Computing Services (Director)
-                        </option>
-                        <option value="Cybersecurity Division">
-                          Cybersecurity Division
-                        </option>
-                        <option value="Permanent Secretary Office">
-                          Permanent Secretary Office
-                        </option>
-                      </select>
-                      {routingChain.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeRoutingStep(index)}
-                          className="p-2 text-[#dc2626] hover:bg-red-50 transition cursor-pointer"
+                        <TextInput
+                          id="intake-title"
+                          value={form.title}
+                          onChange={set("title")}
+                          placeholder="e.g. Q4 Departmental Hardware Audit Requirements"
+                          required
+                        />
+                      </Field>
+                      <Field label="Category" htmlFor="intake-category">
+                        <Select id="intake-category" value={form.category} onChange={set("category")}>
+                          {["Administrative", "Policy", "Procurement", "Audit", "Technical", "Correspondence"].map(
+                            (option) => (
+                              <option key={option}>{option}</option>
+                            ),
+                          )}
+                        </Select>
+                      </Field>
+                      <Field
+                        label="Classification"
+                        htmlFor="intake-classification"
+                        hint="Confidential needs a PIN to open"
+                      >
+                        <Select
+                          id="intake-classification"
+                          value={form.classification}
+                          onChange={set("classification")}
                         >
-                          <Trash2 className="h-5 w-5" />
-                        </button>
-                      )}
+                          {[
+                            ["Open", "Open — public record"],
+                            ["Internal", "Internal — Ministry staff"],
+                            ["Restricted", "Restricted — named officers"],
+                            ["Confidential", "Confidential — PIN required"],
+                          ].map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label="Correspondent" htmlFor="intake-from">
+                        <TextInput
+                          id="intake-from"
+                          value={form.correspondent}
+                          onChange={set("correspondent")}
+                          placeholder="Originating office or officer"
+                        />
+                      </Field>
+                      <Field label="Pages / folios" htmlFor="intake-pages">
+                        <TextInput
+                          id="intake-pages"
+                          inputMode="numeric"
+                          value={form.pages}
+                          onChange={set("pages")}
+                          placeholder="12"
+                          className="tabular"
+                        />
+                      </Field>
+                      <Field label="Shelf location" htmlFor="intake-shelf" className="sm:col-span-2">
+                        <Select id="intake-shelf" value={form.shelf} onChange={set("shelf")}>
+                          {[
+                            "Registry Vault A · Shelf 1",
+                            "Registry Vault A · Shelf 2",
+                            "Registry Vault A · Shelf 3",
+                            "Registry Vault B · Shelf 4",
+                            "Registry Vault B · Shelf 5",
+                          ].map((option) => (
+                            <option key={option}>{option}</option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </div>
+                  </FormSection>
+
+                  <FormSection
+                    step={2}
+                    title="Routing chain"
+                    description="Each step must acknowledge the dispatch before it moves on."
+                  >
+                    <div className="space-y-2.5">
+                      {[
+                        ["step1", "1", "First destination", true],
+                        ["step2", "2", "Then forward to (optional)", false],
+                      ].map(([key, number, label, required]) => (
+                        <div key={key} className="flex items-center gap-2.5">
+                          <span className="tabular flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink-900/[0.05] text-[11.5px] font-semibold text-ink-600">
+                            {number}
+                          </span>
+                          <Field label={label} htmlFor={`intake-${key}`} required={required} className="flex-1">
+                            <Select
+                              id={`intake-${key}`}
+                              value={form[key]}
+                              onChange={set(key)}
+                              required={required}
+                            >
+                              <option value="" disabled>
+                                Select a department or office…
+                              </option>
+                              {[
+                                "Central Computing Services (Director)",
+                                "Cybersecurity Division",
+                                "Permanent Secretary Office",
+                                "ICT Infrastructure Development & Management",
+                                "ICT Applications Development & Management",
+                                "Registry & Records Management",
+                              ].map((option) => (
+                                <option key={option}>{option}</option>
+                              ))}
+                            </Select>
+                          </Field>
+                        </div>
+                      ))}
+                      <p className="text-[11.5px] text-ink-400">
+                        Adding a second step turns this dispatch into an approval chain.
+                      </p>
+                    </div>
+
+                    <div className="mt-4">
+                      <Field label="Priority" htmlFor="intake-priority">
+                        <div className="flex flex-wrap gap-2">
+                          {[
+                            ["Standard", "Standard"],
+                            ["Urgent", "Urgent — notify recipient immediately"],
+                          ].map(([value, label]) => (
+                            <button
+                              key={value}
+                              type="button"
+                              onClick={() => setForm((prev) => ({ ...prev, priority: value }))}
+                              aria-pressed={form.priority === value}
+                              className={cx(
+                                "rounded-control border px-3 py-1.5 text-[12.5px] font-semibold transition",
+                                form.priority === value
+                                  ? "border-ink-900 bg-ink-900 text-white"
+                                  : "border-paper-line-strong bg-white text-ink-600 hover:border-ink-300",
+                              )}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </Field>
+                    </div>
+                  </FormSection>
+
+                  <FormSection step={3} title="Handling notes" description="Visible to every office in the chain.">
+                    <TextArea
+                      id="intake-notes"
+                      value={form.notes}
+                      onChange={set("notes")}
+                      placeholder="e.g. Contains annexures; return the sealed jacket intact."
+                    />
+                  </FormSection>
+
+                  {form.classification === "Confidential" ? (
+                    <div className="flex items-start gap-2.5 rounded-lg bg-warn-50 px-3.5 py-3 text-[12px] leading-relaxed text-warn-700 ring-1 ring-inset ring-warn-500/20">
+                      <Lock className="mt-px h-4 w-4 shrink-0" strokeWidth={2} />
+                      <p>
+                        <span className="font-semibold">Confidentiality lock is active.</span>{" "}
+                        Recipients must enter their departmental PIN before the document
+                        decrypts. Only the issuing officer can revoke the lock.
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {error ? (
+                    <p role="alert" className="text-[12px] font-medium text-danger-600">
+                      {error}
+                    </p>
+                  ) : null}
+                </CardBody>
+
+                <CardFooter className="justify-end">
+                  <Button variant="ghost" onClick={reset}>
+                    Discard scan
+                  </Button>
+                  <Button type="submit" variant="primary" iconRight={ArrowRight} disabled={!canRoute}>
+                    Review &amp; despatch
+                  </Button>
+                </CardFooter>
+              </form>
+            </Card>
+          ) : null}
+
+          {stage === "despatch" ? (
+            <Card className="overflow-hidden">
+              <CardHeader
+                icon={BadgeCheck}
+                title="Confirm the dispatch"
+                description="This is the last moment to change the entry before it is entered in the ledger."
+              />
+              <CardBody className="space-y-5">
+                <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-paper-line bg-paper-line sm:grid-cols-2">
+                  {[
+                    ["Document", form.title || "—"],
+                    ["Category", form.category],
+                    ["Classification", form.classification],
+                    ["Priority", form.priority],
+                    ["First destination", form.step1],
+                    ["Forwarded to", form.step2 || "— (single step)"],
+                    ["Shelf on return", form.shelf],
+                    ["Correspondent", form.correspondent || "—"],
+                  ].map(([label, value]) => (
+                    <div key={label} className="bg-white px-4 py-3">
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+                        {label}
+                      </dt>
+                      <dd className="mt-1 text-[13px] font-medium text-ink-800">{value}</dd>
                     </div>
                   ))}
-                  <button
-                    type="button"
-                    onClick={addRoutingStep}
-                    className="mt-2 text-sm font-bold text-[#008000] flex items-center gap-1 hover:underline cursor-pointer"
-                  >
-                    <PlusCircle className="h-4 w-4" /> Add Approval Step
-                  </button>
+                </dl>
+
+                <div className="flex items-start gap-2.5 rounded-lg bg-forest-50 px-3.5 py-3 text-[12px] leading-relaxed text-forest-700 ring-1 ring-inset ring-forest-600/15">
+                  <ShieldCheck className="mt-px h-4 w-4 shrink-0" strokeWidth={2} />
+                  <p>
+                    Next step: the registry issues a tracking ID, the physical folder is
+                    shelved here, and the receiving office is notified with its read receipt
+                    pending.
+                  </p>
+                </div>
+              </CardBody>
+              <CardFooter className="justify-end">
+                <Button variant="ghost" onClick={() => setStage("routing")}>
+                  Back to details
+                </Button>
+                <Button variant="ink" icon={FileText} onClick={confirmDespatch}>
+                  Despatch document
+                </Button>
+              </CardFooter>
+            </Card>
+          ) : null}
+
+          {stage === "receipt" && registered ? (
+            <Card className="overflow-hidden">
+              <div className="border-b border-forest-600/15 bg-forest-50 px-6 py-6">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-forest-600 text-white">
+                  <Check className="h-5 w-5" strokeWidth={2.4} />
+                </span>
+                <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-700">
+                  Entered in the ledger
+                </p>
+                <h2 className="mt-1 font-serif text-[22px] font-semibold text-ink-900">
+                  {form.title}
+                </h2>
+                <p className="mt-1 text-[13px] text-ink-500">
+                  Dispatched {formatDateTime(registered.at.toISOString())} by T. F. Moyo.
+                </p>
+              </div>
+              <CardBody>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-paper-line bg-paper-raised px-4 py-3">
+                  <div>
+                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+                      Tracking ID
+                    </p>
+                    <p className="tabular mt-0.5 font-mono text-[15px] font-medium text-ink-900">
+                      {registered.trackingId}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="secondary" icon={Printer}>
+                      Print slip
+                    </Button>
+                    <Button variant="primary" icon={ArrowRight} onClick={reset}>
+                      New intake
+                    </Button>
+                  </div>
                 </div>
 
-                {documentData.securityLevel === "Confidential" && (
-                  <div className="mt-4 bg-yellow-50 border border-[#8A6D00] p-4 flex gap-3">
-                    <Shield className="h-5 w-5 text-[#8A6D00] shrink-0" />
-                    <div>
-                      <p className="text-sm font-bold text-[#1E2B3C]">
-                        Confidentiality Lock Active
+                <Timeline
+                  className="mt-6"
+                  events={[
+                    {
+                      key: "despatch",
+                      tone: "forest",
+                      icon: LogOut,
+                      meta: "Just now",
+                      title: "Dispatched to the first destination",
+                      description: `${form.step1} has a pending read receipt.`,
+                    },
+                    {
+                      key: "shelved",
+                      tone: "ink",
+                      icon: MapPin,
+                      meta: "Just now",
+                      title: "Physical folder shelved",
+                      description: `${form.shelf} · ${form.pages || "—"} folios logged.`,
+                    },
+                  ]}
+                />
+              </CardBody>
+            </Card>
+          ) : null}
+        </div>
+
+        {/* Side rail ------------------------------------------------------ */}
+        <aside className="space-y-5">
+          <Card className="overflow-hidden">
+            <CardHeader title="Look up an existing record" icon={FileSearch} />
+            <CardBody className="space-y-3 pt-4">
+              <SearchInput placeholder="Tracking ID or title" aria-label="Look up record" />
+              <div className="space-y-1.5">
+                {seedRecords.slice(0, 3).map((record) => (
+                  <div
+                    key={record.id}
+                    className="flex items-start gap-2.5 rounded-md border border-transparent px-2 py-1.5 hover:border-paper-line hover:bg-paper-raised"
+                  >
+                    <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-300" />
+                    <div className="min-w-0">
+                      <p className="tabular truncate text-[12px] font-semibold text-ink-800">
+                        {record.id}
                       </p>
-                      <p className="text-sm text-[#5B5240] mt-1">
-                        Recipients must authenticate with their department PIN
-                        to decrypt and view this document.
-                      </p>
+                      <p className="truncate text-[11.5px] text-ink-400">{record.title}</p>
                     </div>
                   </div>
-                )}
+                ))}
               </div>
+            </CardBody>
+          </Card>
 
-              <div className="pt-4 border-t border-[#DDD5BE]">
-                <button
-                  type="submit"
-                  disabled={!routingChain[0].destination || !documentData.title}
-                  className="w-full bg-[#008000] hover:bg-[#006b00] disabled:opacity-50 text-white py-4 px-6 font-bold text-base uppercase tracking-wider transition flex items-center justify-center gap-3 shadow-sm cursor-pointer"
-                >
-                  <Send className="h-5 w-5" /> Dispatch Document Electronically
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {workflowStep === "RECEIPT" && dispatchReceipt && (
-          <div className="bg-white border-2 border-[#008000] shadow-md p-8">
-            <div className="flex flex-col items-center justify-center text-center border-b border-[#DDD5BE] pb-6 mb-6">
-              <div className="h-16 w-16 bg-[#008000] text-white flex items-center justify-center rounded-full mb-4">
-                <CheckCircle2 className="h-8 w-8" />
-              </div>
-              <p className="text-sm font-bold uppercase tracking-widest text-[#008000] mb-1">
-                Routing Successful
+          <Card className="overflow-hidden">
+            <CardHeader title="Standing rules" icon={History} />
+            <CardBody className="space-y-3.5 pt-4 text-[12px] leading-relaxed text-ink-500">
+              <p>
+                <span className="font-semibold text-ink-800">File plan first.</span> A
+                record must carry a category, a shelf and an owner before it can be
+                routed.
               </p>
-              <h2 className="text-2xl font-bold text-[#1E2B3C]">
-                Document Dispatched
-              </h2>
-            </div>
-            <div className="bg-[#FAF8F1] border border-[#E4DECC] p-6 space-y-4 mb-8">
-              <div className="flex justify-between items-center border-b border-[#E4DECC] pb-3">
-                <span className="text-sm font-bold uppercase text-[#8B7F63]">
-                  Tracking ID
-                </span>
-                <span className="text-base font-black text-[#1E2B3C]">
-                  {dispatchReceipt.id}
-                </span>
-              </div>
-              <div className="flex justify-between items-start border-b border-[#E4DECC] pb-3">
-                <span className="text-sm font-bold uppercase text-[#8B7F63]">
-                  Approval Chain
-                </span>
-                <span className="text-sm font-bold text-[#1E2B3C] text-right">
-                  {dispatchReceipt.destinations}
-                </span>
-              </div>
-              <div className="flex justify-between items-center pb-1">
-                <span className="text-sm font-bold uppercase text-[#8B7F63]">
-                  Dispatch Time
-                </span>
-                <span className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1">
-                  <Clock className="h-4 w-4 text-[#008000]" />{" "}
-                  {dispatchReceipt.timestamp}
-                </span>
-              </div>
-            </div>
-            <button
-              onClick={resetWorkspace}
-              className="w-full bg-[#1E2B3C] hover:bg-[#26374C] text-[#FFDB58] py-4 font-bold text-sm uppercase tracking-wider transition cursor-pointer"
-            >
-              Intake Next Document
-            </button>
+              <p>
+                <span className="font-semibold text-ink-800">One folder, one holder.</span>{" "}
+                If the issuing office holds the physical folder, issue it to them rather
+                than registering a duplicate.
+              </p>
+              <p>
+                <span className="font-semibold text-ink-800">Seal confidential files.</span>{" "}
+                Confidential records leave the vault in a sealed jacket with a folio
+                count on the slip.
+              </p>
+            </CardBody>
+          </Card>
+
+          <div className="flex items-start gap-2.5 rounded-lg border border-warn-500/25 bg-warn-50 px-3.5 py-3 text-[12px] leading-relaxed text-warn-700">
+            <TriangleAlert className="mt-px h-4 w-4 shrink-0" strokeWidth={2} />
+            <p>
+              Scans are retained on the intake server for 24 hours. File the physical
+              original before closing the scanner.
+            </p>
           </div>
-        )}
-      </main>
+        </aside>
+      </div>
     </div>
   );
 }

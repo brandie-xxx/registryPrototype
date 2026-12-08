@@ -1,16 +1,59 @@
-# React + Vite
+# MICT EDMS — Registry prototype
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The electronic document and records management system (EDMS) for the
+**Ministry of Information Communication Technology, Postal and Courier
+Services**. The prototype demonstrates two sides of the same ledger:
 
-Currently, two official plugins are available:
+- the **registry desk** — intake, routing, the record register and custody
+  transactions;
+- the **departmental inbox** — receiving dispatches, sending read receipts and
+  replying with attachments.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Getting started
 
-## React Compiler
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # production build in dist/
+npm run lint
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Accounts
 
-## Expanding the ESLint configuration
+The sign-in screen offers three prototype profiles. Pick one, continue, and
+enter the verification code shown on the screen.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+| Profile | Address | Lands on |
+| --- | --- | --- |
+| Registry | `t.moyo@mict.gov.zw` | Overview, intake, repository, register, audit trail |
+| Department | `e.kanyemba@mict.gov.zw` | Secure inbox |
+| Audit | `r.nyandoro@mict.gov.zw` | Read-only overview, audit trail, repository |
+
+The departmental inbox uses prototype PIN `1234` for confidential dispatches.
+
+## Project layout
+
+```
+src/
+  App.jsx              role-aware shell and navigation
+  index.css            design tokens (@theme), base styles, motion
+  data/registry.js     prototype data and formatters
+  components/          design system primitives (see DESIGN.md)
+  pages/               one file per screen
+public/
+  coatOfArms.png       Ministry coat of arms
+```
+
+UI conventions, tokens and primitives are documented in
+[`src/components/DESIGN.md`](src/components/DESIGN.md).
+
+## Branches and review
+
+| Branch | Purpose |
+| --- | --- |
+| `main` | deployed preview (Vercel) |
+| `design/*` | UI work — this branch is `design/2026-ui-upgrade` |
+
+Keep visual changes on `design/*` and merge through a pull request. Rule of
+thumb: one screen or one primitive per PR, a screenshot in the description, and
+`npm run build && npm run lint` passing.
