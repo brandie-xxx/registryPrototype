@@ -4,6 +4,7 @@ import { sectionsFor, defaultTabFor, SECTION_TITLES } from "./lib/navigation";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import IntakeWorkspace from "./pages/IntakeWorkspace";
+import CustodyDesk from "./pages/CustodyDesk";
 import DocumentRepository from "./pages/DocumentRepository";
 import ManageRecords from "./pages/ManageRecords";
 import DepartmentInbox from "./pages/DepartmentInbox";
@@ -36,6 +37,8 @@ export default function App() {
     switch (tab) {
       case "intake":
         return <IntakeWorkspace user={user} onNavigate={navigate} />;
+      case "custody":
+        return <CustodyDesk onNavigate={navigate} />;
       case "repository":
         return <DocumentRepository user={user} readOnly={readOnly} />;
       case "manage":

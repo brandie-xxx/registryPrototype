@@ -3,6 +3,7 @@ import {
   FolderTree,
   Inbox,
   LayoutDashboard,
+  PackageOpen,
   ScrollText,
   Upload,
 } from "lucide-react";
@@ -12,6 +13,7 @@ import {
 const REGISTRY_SECTIONS = [
   { key: "dashboard", title: "Overview", icon: LayoutDashboard },
   { label: "Records desk", key: "intake", title: "Intake & routing", icon: Upload },
+  { key: "custody", title: "Custody desk", icon: PackageOpen },
   { key: "repository", title: "Document repository", icon: FolderTree },
   { key: "manage", title: "Record register", icon: FilePlus2 },
   { label: "Governance", key: "logs", title: "Audit trail", icon: ScrollText },
@@ -30,6 +32,7 @@ const AUDIT_SECTIONS = [
 export const SECTION_TITLES = {
   dashboard: "Overview",
   intake: "Intake & routing",
+  custody: "Custody desk",
   repository: "Document repository",
   manage: "Record register",
   logs: "Audit trail",

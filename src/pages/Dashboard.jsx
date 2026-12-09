@@ -8,8 +8,8 @@ import {
   Clock3,
   Download,
   FileClock,
-  FolderTree,
   MapPin,
+  PackageOpen,
   ScanLine,
   Send,
   ShieldCheck,
@@ -250,10 +250,10 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                 <Button
                   variant="ink"
                   className="border-white/15 bg-white/[0.06] text-white hover:bg-white/[0.12]"
-                  onClick={() => onNavigate("repository")}
-                  icon={FolderTree}
+                  onClick={() => onNavigate("custody")}
+                  icon={PackageOpen}
                 >
-                  Open repository
+                  Open custody desk
                 </Button>
               </div>
             ) : null}

@@ -4,8 +4,8 @@ The electronic document and records management system (EDMS) for the
 **Ministry of Information Communication Technology, Postal and Courier
 Services**. The prototype demonstrates two sides of the same ledger:
 
-- the **registry desk** — intake, routing, the record register and custody
-  transactions;
+- the **registry desk** — intake and routing, a custody desk for issuing and
+  receiving folders, the record register and the audit trail;
 - the **departmental inbox** — receiving dispatches, sending read receipts and
   replying with attachments.
 
@@ -25,7 +25,7 @@ enter the verification code shown on the screen.
 
 | Profile | Address | Lands on |
 | --- | --- | --- |
-| Registry | `t.moyo@mict.gov.zw` | Overview, intake, repository, register, audit trail |
+| Registry | `t.moyo@mict.gov.zw` | Overview, intake, custody desk, repository, register, audit trail |
 | Department | `e.kanyemba@mict.gov.zw` | Secure inbox |
 | Audit | `r.nyandoro@mict.gov.zw` | Read-only overview, audit trail, repository |
 
