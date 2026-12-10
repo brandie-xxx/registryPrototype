@@ -5,4 +5,15 @@ import { defineConfig } from "vite";
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    // The API runs on FastAPI (uvicorn) at :8000 during development.
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:8000",
+        changeOrigin: true,
+      },
+      "/docs": { target: "http://127.0.0.1:8000", changeOrigin: true },
+      "/openapi.json": { target: "http://127.0.0.1:8000", changeOrigin: true },
+    },
+  },
 });

@@ -16,18 +16,17 @@ import {
   Stamp,
 } from "lucide-react";
 import { cx } from "../lib/cx";
+import { overview as fetchOverview } from "../lib/api";
+import { useResource } from "../lib/useResource";
 import {
-  activity,
+  daysUntil,
   firstNameOf,
   formatDate,
   formatDateTime,
   formatRelative,
   initialsOf,
-  queues,
-  records,
-  registryStats,
-  routes,
 } from "../data/registry";
+import { ErrorState, Loading } from "../components/States";
 import Avatar from "../components/Avatar";
 import Badge, { StatusBadge } from "../components/Badge";
 import Button from "../components/Button";
@@ -141,8 +140,16 @@ const ACTIVITY_LOOK = {
   return: { icon: Stamp, tone: "bg-gold-100 text-warn-700 ring-gold-500/25" },
 };
 
+function activityLook(action = "") {
+  if (/sign-in attempt|failed|rejected/i.test(action)) return "overdue";
+  if (/open|read|signed in/i.test(action)) return "receipt";
+  if (/return|receive|signed out/i.test(action)) return "return";
+  return "issue";
+}
+
 function ActivityRow({ event }) {
-  const look = ACTIVITY_LOOK[event.kind] ?? ACTIVITY_LOOK.issue;
+  const kind = activityLook(event.action);
+  const look = ACTIVITY_LOOK[kind];
   const Icon = look.icon;
   return (
     <li className="flex gap-3 px-5 py-3.5">
@@ -156,17 +163,20 @@ function ActivityRow({ event }) {
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-[13px] leading-snug text-ink-800">
-          <span className="font-semibold text-ink-900">{event.actor}</span>{" "}
-          {event.verb}{" "}
-          <span className="font-medium text-ink-700">{event.recordId}</span>
+          <span className="font-semibold text-ink-900">{event.actor}</span>
+          <span className="mx-1 text-ink-400">·</span>
+          <span className="font-medium text-ink-800">{event.action}</span>
+          {event.target && !/signed in|signed out/i.test(event.action) ? (
+            <span className="tabular font-medium text-ink-600"> — {event.target}</span>
+          ) : null}
         </p>
-        <p className="mt-0.5 truncate text-[11.5px] text-ink-400">
-          {event.counterparty} · {formatRelative(event.at)}
-        </p>
+        <p className="mt-0.5 truncate text-[11.5px] text-ink-400">{formatRelative(event.at)}</p>
       </div>
     </li>
   );
 }
+
+const EMPTY_TOTALS = { total: 0, available: 0, onLoan: 0, overdue: 0, shelves: 0 };
 
 /* --------------------------------------------------------------------------
    Screen
@@ -174,32 +184,74 @@ function ActivityRow({ event }) {
 
 export default function Dashboard({ user, onNavigate, readOnly }) {
   const [routeFilter, setRouteFilter] = useState("all");
+  const { data, loading, error, reload } = useResource("overview", fetchOverview);
 
-  const clock = new Date("2026-12-08T15:42:00+02:00");
+  const clock = new Date();
   const greeting =
     clock.getHours() < 12 ? "Good morning" : clock.getHours() < 17 ? "Good afternoon" : "Good evening";
   const firstName = firstNameOf(user.name);
 
-  const activeRoutes = routes.filter((route) =>
-    routeFilter === "all"
-      ? true
-      : routeFilter === "unread"
-        ? route.state === "Unread"
-        : route.state === "Dispatched",
-  );
+  const totals = data?.totals ?? EMPTY_TOTALS;
+  const custody = data?.custody ?? [];
+  const activity = data?.activity ?? [];
+  const tally = data?.tally ?? { issued: 0, received: 0, dispatched: 0 };
+  const unread = data?.unread ?? 0;
+  const awaiting = data?.awaitingReceipt ?? 0;
+  const overdue = data?.overdue ?? 0;
+
+  const activeRoutes = custody.filter((record) => {
+    if (routeFilter === "unread") return record.status === "Overdue";
+    if (routeFilter === "dispatched") return record.status === "On loan";
+    return true;
+  });
+
+  const queues = [
+    {
+      key: "unread",
+      count: unread,
+      label: "Unread dispatches",
+      detail: "Not yet acknowledged by the receiving office.",
+      tone: "danger",
+      filter: "unread",
+    },
+    {
+      key: "pending",
+      count: awaiting,
+      label: "Awaiting receipt",
+      detail: "Delivered and within the acknowledgement window.",
+      tone: "warning",
+      filter: "dispatched",
+    },
+    {
+      key: "drafts",
+      count: overdue,
+      label: "Overdue returns",
+      detail: "Past their due date at the desk.",
+      tone: "neutral",
+      destination: "custody",
+    },
+  ];
 
   const handleQueue = (item) => {
     if (item.filter) {
-      setRouteFilter(item.filter === "Unread" ? "unread" : "dispatched");
+      setRouteFilter(item.filter);
       return;
     }
     onNavigate(item.destination);
   };
 
-  const dispatchedToday = records.filter((record) => record.dispatchedToday).length;
+  if (loading) {
+    return (
+      <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <Loading rows={6} label="Loading the registry overview" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      {error ? <ErrorState message={error} onRetry={reload} /> : null}
+
       {/* ---------------------------------------------------------------- */}
       {/* Station strip                                                      */}
       {/* ---------------------------------------------------------------- */}
@@ -235,7 +287,7 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
             <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-white/55">
               {readOnly
                 ? "You are viewing the register in oversight mode. Issuing, receiving and amendments stay with the registry desk."
-                : `${queues[0].count} dispatches are unread and ${registryStats.overdue} folders are past their return date. Clear the desk before close of business.`}
+                : `${unread} dispatch${unread === 1 ? " is" : "es are"} unread and ${overdue} folder${overdue === 1 ? " is" : "s are"} past their return date. Clear the desk before close of business.`}
             </p>
 
             {!readOnly ? (
@@ -272,9 +324,9 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
               </div>
               <dl className="grid grid-cols-3 divide-x divide-white/10">
                 {[
-                  ["Issued", dispatchedToday + 6],
-                  ["Received", 9],
-                  ["Dispatched", 11],
+                  ["Issued", tally.issued],
+                  ["Received", tally.received],
+                  ["Dispatched", tally.dispatched],
                 ].map(([label, value]) => (
                   <div key={label} className="px-4 py-3.5">
                     <dt className="text-[10.5px] font-medium uppercase tracking-wider text-white/40">
@@ -298,29 +350,28 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
         <div className="grid grid-cols-2 divide-x divide-y divide-paper-line lg:grid-cols-4 lg:divide-y-0">
           <Metric
             label="Folders indexed"
-            value={registryStats.totalFolders}
-            note={`${registryStats.registeredThisMonth} added this month`}
-            delta={{ value: "1.4%", positive: true }}
+            value={totals.total}
+            note="Active catalogue entries"
             tone="ink"
             icon={ShieldCheck}
           />
           <Metric
             label="On the shelf"
-            value={registryStats.availableInRegistry}
-            note="Verified in the last sweep"
+            value={totals.available}
+            note={`${totals.shelves} shelf locations in use`}
             tone="forest"
             icon={CheckCircle2}
           />
           <Metric
             label="In active custody"
-            value={registryStats.currentlyCheckedOut}
+            value={totals.onLoan}
             note="Issued to officers & ministries"
             tone="ink"
             icon={Send}
           />
           <Metric
             label="Overdue returns"
-            value={registryStats.overdue}
+            value={totals.overdue}
             note="Escalated to the registrar"
             tone="danger"
             icon={CalendarClock}
@@ -344,9 +395,9 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                   value={routeFilter}
                   onChange={setRouteFilter}
                   options={[
-                    { value: "all", label: "All", count: routes.length },
-                    { value: "dispatched", label: "Pending", count: 2 },
-                    { value: "unread", label: "Unread", count: 1 },
+                    { value: "all", label: "All", count: custody.length },
+                    { value: "dispatched", label: "On loan", count: custody.filter((r) => r.status === "On loan").length },
+                    { value: "unread", label: "Overdue", count: custody.filter((r) => r.status === "Overdue").length },
                   ]}
                 />
               }
@@ -354,7 +405,7 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
             <DataTable
               caption="Registered dispatches"
               rows={activeRoutes}
-              getRowKey={(row) => row.recordId}
+              getRowKey={(row) => row.id}
               minWidth={640}
               columns={[
                 {
@@ -363,9 +414,9 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                   render: (row) => (
                     <div className="min-w-0 whitespace-nowrap">
                       <p className="tabular font-semibold text-ink-900">
-                        {row.recordId}
+                        {row.id}
                         <span className="ml-2 inline-flex align-middle sm:hidden">
-                          <StatusBadge status={row.state} />
+                          <StatusBadge status={row.status} />
                         </span>
                       </p>
                       <p className="mt-0.5 max-w-[230px] truncate text-[12px] text-ink-400">
@@ -380,14 +431,10 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                   className: "hidden sm:table-cell",
                   render: (row) => (
                     <div className="flex items-center gap-2.5">
-                      <Avatar
-                        initials={initialsOf(row.officer)}
-                        name={row.officer}
-                        size="sm"
-                      />
+                      <Avatar initials={initialsOf(row.holder?.name)} name={row.holder?.name} size="sm" />
                       <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-ink-800">{row.to}</p>
-                        <p className="text-[11.5px] text-ink-400">{row.officer}</p>
+                        <p className="truncate text-[13px] font-medium text-ink-800">{row.holder?.entity}</p>
+                        <p className="text-[11.5px] text-ink-400">{row.holder?.name}</p>
                       </div>
                     </div>
                   ),
@@ -396,33 +443,27 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                   key: "state",
                   header: "Status",
                   className: "hidden sm:table-cell",
-                  render: (row) => <StatusBadge status={row.state} />,
+                  render: (row) => <StatusBadge status={row.status} />,
                 },
                 {
                   key: "due",
                   header: "Return due",
                   align: "right",
                   className: "hidden md:table-cell",
-                  render: (row) => (
-                    <div className="whitespace-nowrap">
-                      <p
-                        className={cx(
-                          "tabular text-[13px] font-semibold",
-                          row.lateness > 0 ? "text-danger-600" : "text-ink-800",
-                        )}
-                      >
-                        {formatDate(row.dueAt)}
-                      </p>
-                      <p
-                        className={cx(
-                          "text-[11px]",
-                          row.lateness > 0 ? "text-danger-500" : "text-ink-400",
-                        )}
-                      >
-                        {row.lateness > 0 ? `${row.lateness} days overdue` : "Return expected"}
-                      </p>
-                    </div>
-                  ),
+                  render: (row) => {
+                    const days = row.holder?.dueAt ? daysUntil(row.holder.dueAt) : null;
+                    const late = days !== null && days < 0;
+                    return (
+                      <div className="whitespace-nowrap">
+                        <p className={cx("tabular text-[13px] font-semibold", late ? "text-danger-600" : "text-ink-800")}>
+                          {formatDate(row.holder?.dueAt)}
+                        </p>
+                        <p className={cx("text-[11px]", late ? "text-danger-500" : "text-ink-400")}>
+                          {late ? `${Math.abs(days)} days overdue` : "Return expected"}
+                        </p>
+                      </div>
+                    );
+                  },
                 },
               ]}
               empty={
@@ -439,13 +480,13 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
             />
             <CardFooter className="justify-between">
               <p className="text-[11.5px] text-ink-400">
-                Showing {activeRoutes.length} of {routes.length} open dispatches
+                Showing {activeRoutes.length} of {custody.length} folders in custody
               </p>
               <Button
                 variant="ghost"
                 size="sm"
                 iconRight={ArrowRight}
-                onClick={() => onNavigate("repository")}
+                onClick={() => onNavigate("custody")}
               >
                 View the full register
               </Button>
@@ -482,7 +523,7 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                     variant="ghost"
                     size="sm"
                     icon={Download}
-                    aria-label="Export audit trail"
+                    aria-label="Open the full audit trail"
                     onClick={() => onNavigate("logs")}
                   >
                     Export
@@ -490,8 +531,8 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                 }
               />
               <ul className="divide-y divide-paper-line">
-                {activity.slice(0, 5).map((event) => (
-                  <ActivityRow key={event.id} event={event} />
+                {activity.slice(0, 5).map((event, index) => (
+                  <ActivityRow key={`${event.at}-${index}`} event={event} />
                 ))}
               </ul>
               <CardFooter>

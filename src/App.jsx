@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import Shell from "./components/Shell";
 import { sectionsFor, defaultTabFor, SECTION_TITLES } from "./lib/navigation";
+import { auth, session } from "./lib/api";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import IntakeWorkspace from "./pages/IntakeWorkspace";
@@ -13,16 +15,62 @@ import SystemLogs from "./pages/SystemLogs";
 export default function App() {
   const [user, setUser] = useState(null);
   const [tab, setTab] = useState("dashboard");
+  // Start hidden while a stored token is being checked.
+  const [restoring, setRestoring] = useState(Boolean(session.get()));
 
-  const handleSignIn = (nextUser) => {
-    setUser(nextUser);
-    setTab(defaultTabFor(nextUser.role));
+  useEffect(() => {
+    if (!session.get()) return;
+    let live = true;
+    auth
+      .me()
+      .then((profile) => {
+        if (!live) return;
+        setUser(profile);
+        setTab(defaultTabFor(profile.role));
+      })
+      .catch(() => session.set(null))
+      .finally(() => live && setRestoring(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onExpired = () => {
+      setUser(null);
+      setTab("dashboard");
+    };
+    window.addEventListener("edms:signed-out", onExpired);
+    return () => window.removeEventListener("edms:signed-out", onExpired);
+  }, []);
+
+  const handleSignIn = (result) => {
+    session.set(result.token);
+    setUser(result.user);
+    setTab(defaultTabFor(result.user.role));
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    try {
+      await auth.signOut();
+    } catch {
+      /* the session is being closed either way */
+    }
+    session.set(null);
     setUser(null);
     setTab("dashboard");
   };
+
+  if (restoring) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-ink-950 text-white">
+        <div className="flex items-center gap-3 text-[13px] text-white/70">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Restoring your session…
+        </div>
+      </div>
+    );
+  }
 
   if (!user) return <Login onLogin={handleSignIn} />;
 
@@ -38,18 +86,16 @@ export default function App() {
       case "intake":
         return <IntakeWorkspace user={user} onNavigate={navigate} />;
       case "custody":
-        return <CustodyDesk onNavigate={navigate} />;
+        return <CustodyDesk user={user} onNavigate={navigate} readOnly={readOnly} />;
       case "repository":
         return <DocumentRepository user={user} readOnly={readOnly} />;
       case "manage":
-        return <ManageRecords user={user} onNavigate={navigate} />;
+        return <ManageRecords user={user} onNavigate={navigate} readOnly={readOnly} />;
       case "logs":
         return <SystemLogs user={user} />;
       case "dashboard":
       default:
-        return (
-          <Dashboard user={user} onNavigate={navigate} readOnly={readOnly} />
-        );
+        return <Dashboard user={user} onNavigate={navigate} readOnly={readOnly} />;
     }
   };
 

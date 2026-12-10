@@ -13,7 +13,10 @@ import {
   MapPin,
   ShieldCheck,
 } from "lucide-react";
-import { formatDate, records as seedRecords } from "../data/registry";
+import { ApiError, records as recordsApi } from "../lib/api";
+import { useResource } from "../lib/useResource";
+import { categories, formatDate, shelves, todayIso } from "../data/registry";
+import { ErrorState, Loading, Spinner } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
 import Badge, { StatusBadge } from "../components/Badge";
 import Button from "../components/Button";
@@ -23,95 +26,93 @@ import { Field, SearchInput, Select, TextInput } from "../components/Input";
 import Modal from "../components/Modal";
 import Timeline from "../components/Timeline";
 
-const SHELVES = [
-  "Registry Vault A · Shelf 1",
-  "Registry Vault A · Shelf 2",
-  "Registry Vault B · Shelf 4",
-  "Registry Vault B · Shelf 5",
-];
-
 export default function ManageRecords({ onNavigate, readOnly }) {
-  const [list, setList] = useState(() =>
-    seedRecords.map((record) => ({
-      ...record,
-      registerStatus:
-        record.status === "Overdue"
-          ? "Available"
-          : record.status === "On loan"
-            ? "On loan"
-            : "Available",
-    })),
-  );
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [selected, setSelected] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
   const [notice, setNotice] = useState("");
+  const [actionError, setActionError] = useState("");
   const [pendingArchive, setPendingArchive] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  // The API filters on the record's real status; map the three register tabs.
+  const statusParam = {
+    all: "",
+    available: "Available",
+    "on-loan": "On loan",
+    archived: "Archived",
+  }[statusFilter];
+
+  const { data, loading, error, reload } = useResource(
+    `${query}|${statusParam}`,
+    () => recordsApi.list({ q: query, status: statusParam }),
+  );
+  const list = data ?? [];
+  const selected = list.find((record) => record.id === selectedId) ?? null;
 
   const [form, setForm] = useState({
     title: "",
     category: "Policy",
     classification: "Internal",
-    shelf: SHELVES[0],
+    shelf: shelves[0],
   });
 
   const set = (key) => (event) =>
     setForm((prev) => ({ ...prev, [key]: event.target.value }));
 
-  const filtered = list.filter((record) => {
-    const matchesQuery =
-      !query ||
-      record.id.toLowerCase().includes(query.toLowerCase()) ||
-      record.title.toLowerCase().includes(query.toLowerCase());
-    const matchesStatus =
-      statusFilter === "all" ||
-      (statusFilter === "available" && record.registerStatus === "Available") ||
-      (statusFilter === "on-loan" && record.registerStatus === "On loan") ||
-      (statusFilter === "archived" && record.registerStatus === "Archived");
-    return matchesQuery && matchesStatus;
-  });
-
-  const handleRegister = (event) => {
+  const handleRegister = async (event) => {
     event.preventDefault();
-    if (!form.title.trim()) return;
-    const nextId = `MICT-EDMS-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    const entry = {
-      id: nextId,
-      title: form.title.trim(),
-      category: form.category,
-      classification: form.classification,
-      status: "Available",
-      registerStatus: "Available",
-      shelf: form.shelf,
-      handledBy: "T. F. Moyo",
-      updatedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-      pages: 0,
-      holder: null,
-    };
-    setList((prev) => [entry, ...prev]);
-    setForm((prev) => ({ ...prev, title: "" }));
-    setNotice(`${nextId} has been registered and shelved at ${form.shelf}.`);
+    if (!form.title.trim() || busy) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const entry = await recordsApi.register({
+        title: form.title.trim(),
+        category: form.category,
+        classification: form.classification,
+        shelf: form.shelf,
+      });
+      setForm((prev) => ({ ...prev, title: "" }));
+      setNotice(`${entry.id} has been registered and shelved at ${entry.shelf}.`);
+      reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "The record could not be registered.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const archive = () => {
-    setList((prev) =>
-      prev.map((record) =>
-        record.id === pendingArchive
-          ? { ...record, registerStatus: "Archived", status: "Archived" }
-          : record,
-      ),
-    );
-    setNotice(`${pendingArchive} has been moved to the closed registry.`);
-    setPendingArchive(null);
+  const archive = async () => {
+    setBusy(true);
+    setActionError("");
+    try {
+      await recordsApi.archive(pendingArchive);
+      setNotice(`${pendingArchive} has been moved to the closed registry.`);
+      setPendingArchive(null);
+      setSelectedId(null);
+      reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "The record could not be archived.");
+      setPendingArchive(null);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const counts = {
     total: list.length,
-    available: list.filter((r) => r.registerStatus === "Available").length,
-    loan: list.filter((r) => r.registerStatus === "On loan").length,
-    archived: list.filter((r) => r.registerStatus === "Archived").length,
+    available: list.filter((r) => r.status === "Available").length,
+    loan: list.filter((r) => r.status === "On loan" || r.status === "Overdue").length,
+    archived: list.filter((r) => r.status === "Archived").length,
   };
+
+  if (loading && !data) {
+    return (
+      <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <Loading rows={6} label="Loading the record register" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -135,6 +136,16 @@ export default function ManageRecords({ onNavigate, readOnly }) {
           </Button>
         }
       />
+
+      {error ? <ErrorState message={error} onRetry={reload} /> : null}
+      {actionError ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg bg-danger-50 px-3.5 py-2.5 text-[12.5px] font-medium text-danger-700 ring-1 ring-inset ring-danger-500/20"
+        >
+          {actionError}
+        </p>
+      ) : null}
 
       {notice ? (
         <div
@@ -178,7 +189,7 @@ export default function ManageRecords({ onNavigate, readOnly }) {
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Category" htmlFor="reg-category">
                     <Select id="reg-category" value={form.category} onChange={set("category")}>
-                      {["Policy", "Procurement", "Audit", "Technical", "Administrative", "Correspondence"].map(
+                      {categories.map(
                         (option) => (
                           <option key={option}>{option}</option>
                         ),
@@ -199,7 +210,7 @@ export default function ManageRecords({ onNavigate, readOnly }) {
                 </div>
                 <Field label="Shelf" htmlFor="reg-shelf">
                   <Select id="reg-shelf" value={form.shelf} onChange={set("shelf")}>
-                    {SHELVES.map((option) => (
+                    {shelves.map((option) => (
                       <option key={option}>{option}</option>
                     ))}
                   </Select>
@@ -210,13 +221,19 @@ export default function ManageRecords({ onNavigate, readOnly }) {
                     Assigned on save
                   </p>
                   <p className="mt-1 truncate font-mono text-[12.5px] text-ink-700">
-                    MICT-EDMS-2026-••••
+                    MICT-EDMS-{todayIso().slice(0, 4)}-••••
                   </p>
                 </div>
               </CardBody>
               <CardFooter>
-                <Button type="submit" variant="primary" fullWidth icon={BadgeCheck}>
-                  Commit to register
+                <Button
+                  type="submit"
+                  variant="primary"
+                  fullWidth
+                  icon={busy ? Spinner : BadgeCheck}
+                  disabled={busy || !form.title.trim()}
+                >
+                  {busy ? "Registering" : "Commit to register"}
                 </Button>
               </CardFooter>
             </form>
@@ -261,10 +278,10 @@ export default function ManageRecords({ onNavigate, readOnly }) {
 
           <DataTable
             caption="Immutable register"
-            rows={filtered}
+            rows={list}
             getRowKey={(row) => row.id}
-            onRowClick={setSelected}
-            rowClassName={(row) => (row.registerStatus === "Archived" ? "opacity-60" : "")}
+            onRowClick={(row) => setSelectedId(row.id)}
+            rowClassName={(row) => (row.status === "Archived" ? "opacity-60" : "")}
             columns={[
               {
                 key: "record",
@@ -304,7 +321,7 @@ export default function ManageRecords({ onNavigate, readOnly }) {
               {
                 key: "status",
                 header: "Status",
-                render: (row) => <StatusBadge status={row.registerStatus} />,
+                render: (row) => <StatusBadge status={row.status} />,
               },
               {
                 key: "actions",
@@ -315,16 +332,16 @@ export default function ManageRecords({ onNavigate, readOnly }) {
                     className="flex items-center justify-end gap-1.5"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    {!readOnly && row.registerStatus === "Available" ? (
+                    {!readOnly && row.status === "Available" ? (
                       <>
                         <Button
                           variant="secondary"
                           size="sm"
                           icon={Archive}
                           onClick={() => {
-                    setSelected(null);
-                    setPendingArchive(row.id);
-                  }}
+                            setSelectedId(null);
+                            setPendingArchive(row.id);
+                          }}
                           aria-label={`Archive ${row.id}`}
                         >
                           <span className="hidden xl:inline">Archive</span>
@@ -332,14 +349,14 @@ export default function ManageRecords({ onNavigate, readOnly }) {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => setSelected(row)}
+                          onClick={() => setSelectedId(row.id)}
                           aria-label={`Open ${row.id}`}
                           className="text-ink-400"
                         >
                           <Ellipsis className="h-4 w-4" />
                         </Button>
                       </>
-                    ) : row.registerStatus === "Archived" ? (
+                    ) : row.status === "Archived" ? (
                       <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-400">
                         <ArchiveRestore className="h-3.5 w-3.5" /> Closed
                       </span>
@@ -360,7 +377,7 @@ export default function ManageRecords({ onNavigate, readOnly }) {
           />
           <CardFooter>
             <p className="tabular text-[11.5px] text-ink-400">
-              Showing {filtered.length} of {list.length}
+              Showing {list.length} registered
             </p>
             <p className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
               <ShieldCheck className="h-3.5 w-3.5" /> Entries are append-only
@@ -373,14 +390,14 @@ export default function ManageRecords({ onNavigate, readOnly }) {
       {selected ? (
         <Modal
           size="lg"
-          onClose={() => setSelected(null)}
+          onClose={() => setSelectedId(null)}
           eyebrow="Record profile"
           title={selected.id}
           description={selected.title}
           icon={ShieldCheck}
           footer={
             <>
-              <Button variant="ghost" onClick={() => setSelected(null)}>
+              <Button variant="ghost" onClick={() => setSelectedId(null)}>
                 Close
               </Button>
               <Button variant="secondary" icon={Archive}>

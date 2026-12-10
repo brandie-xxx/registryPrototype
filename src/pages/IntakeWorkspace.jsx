@@ -18,10 +18,10 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { cx } from "../lib/cx";
-import {
-  formatDateTime,
-  records as seedRecords,
-} from "../data/registry";
+import { ApiError, dispatches as dispatchApi, records as recordsApi } from "../lib/api";
+import { useResource } from "../lib/useResource";
+import { formatDateTime } from "../data/registry";
+import { Spinner } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
 import Button from "../components/Button";
 import { Card, CardBody, CardFooter, CardHeader } from "../components/Card";
@@ -117,10 +117,43 @@ export default function IntakeWorkspace({ onNavigate }) {
     setStage("despatch");
   };
 
-  const confirmDespatch = () => {
-    const trackingId = `MICT-EDMS-${String(880000 + Math.floor(Math.random() * 9999)).padStart(6, "0")}`;
-    setRegistered({ trackingId, at: new Date() });
-    setStage("receipt");
+  const [busy, setBusy] = useState(false);
+  const { data: recent } = useResource("recent-records", () => recordsApi.list());
+
+  const confirmDespatch = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await dispatchApi.despatch({
+        title: form.title.trim(),
+        category: form.category,
+        classification: form.classification,
+        priority: form.priority,
+        summary: form.notes,
+        pages: form.pages ? Number(form.pages) : null,
+        shelf: form.shelf,
+        first_step: form.step1,
+        second_step: form.step2 || null,
+        notes: form.notes,
+      });
+      setRegistered({
+        trackingId: result.record.id,
+        dispatchId: result.dispatch.id,
+        at: new Date(result.dispatch.issuedAt),
+        to: form.step1,
+        shelf: form.shelf,
+        pages: form.pages,
+      });
+      setStage("receipt");
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "The despatch could not be recorded.",
+      );
+      setStage("routing");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const reset = () => {
@@ -455,8 +488,13 @@ export default function IntakeWorkspace({ onNavigate }) {
                 <Button variant="ghost" onClick={() => setStage("routing")}>
                   Back to details
                 </Button>
-                <Button variant="ink" icon={FileText} onClick={confirmDespatch}>
-                  Despatch document
+                <Button
+                  variant="ink"
+                  icon={busy ? Spinner : FileText}
+                  onClick={confirmDespatch}
+                  disabled={busy}
+                >
+                  {busy ? "Recording despatch" : "Despatch document"}
                 </Button>
               </CardFooter>
             </Card>
@@ -475,7 +513,8 @@ export default function IntakeWorkspace({ onNavigate }) {
                   {form.title}
                 </h2>
                 <p className="mt-1 text-[13px] text-ink-500">
-                  Dispatched {formatDateTime(registered.at.toISOString())} by T. F. Moyo.
+                  Dispatched {formatDateTime(registered.at.toISOString())} · despatch{" "}
+                  <span className="tabular font-mono text-[12px]">{registered.dispatchId}</span>
                 </p>
               </div>
               <CardBody>
@@ -507,7 +546,7 @@ export default function IntakeWorkspace({ onNavigate }) {
                       icon: LogOut,
                       meta: "Just now",
                       title: "Dispatched to the first destination",
-                      description: `${form.step1} has a pending read receipt.`,
+                      description: `${registered.to} has a pending read receipt.`,
                     },
                     {
                       key: "shelved",
@@ -515,7 +554,7 @@ export default function IntakeWorkspace({ onNavigate }) {
                       icon: MapPin,
                       meta: "Just now",
                       title: "Physical folder shelved",
-                      description: `${form.shelf} · ${form.pages || "—"} folios logged.`,
+                      description: `${registered.shelf} · ${registered.pages || "—"} folios logged.`,
                     },
                   ]}
                 />
@@ -531,7 +570,7 @@ export default function IntakeWorkspace({ onNavigate }) {
             <CardBody className="space-y-3 pt-4">
               <SearchInput placeholder="Tracking ID or title" aria-label="Look up record" />
               <div className="space-y-1.5">
-                {seedRecords.slice(0, 3).map((record) => (
+                {(recent ?? []).slice(0, 3).map((record) => (
                   <div
                     key={record.id}
                     className="flex items-start gap-2.5 rounded-md border border-transparent px-2 py-1.5 hover:border-paper-line hover:bg-paper-raised"

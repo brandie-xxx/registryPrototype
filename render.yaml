@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: mict-edms
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: EDMS_SECRET_KEY
+        generateValue: true
+      - key: EDMS_DATA_DIR
+        value: /data
+      - key: EDMS_SHOW_DEMO_CODE
+        value: "true"
+    disk:
+      name: edms-data
+      mountPath: /data
+      sizeGB: 1
