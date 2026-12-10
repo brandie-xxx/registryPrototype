@@ -10,7 +10,7 @@ const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
   const [preference, setPreference] = useState(() =>
-    typeof window === "undefined" ? "system" : storedTheme(),
+    typeof window === "undefined" ? "light" : storedTheme(),
   );
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== "undefined" && window.matchMedia

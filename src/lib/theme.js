@@ -15,11 +15,14 @@ const media = () =>
     : null;
 
 export function storedTheme() {
+  // The prototype opens in the light theme (the Ministry's own site is light);
+  // its icon in the top bar switches to dark, and the choice is remembered.
+  // "system" remains available as a third option.
   try {
     const value = window.localStorage.getItem(KEY);
-    return THEMES.includes(value) ? value : "system";
+    return THEMES.includes(value) ? value : "light";
   } catch {
-    return "system";
+    return "light";
   }
 }
 

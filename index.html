@@ -2,9 +2,13 @@
 <html lang="en-ZW">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/coatOfArms.png" />
+    <!-- App icon: the Zimbabwe coat of arms on an ink disc -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1b2430" />
+    <meta name="theme-color" content="#111824" />
     <meta
       name="description"
       content="MICT-EDMS — the electronic document and records management system of the Ministry of ICT, Postal and Courier Services."
@@ -16,6 +20,23 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
+    <script>
+      // Apply the saved theme before first paint so there is no flash.
+      // Default is light (matches storedTheme() in src/lib/theme.js).
+      (function () {
+        try {
+          var saved = localStorage.getItem("mict-edms.theme") || "light";
+          var dark =
+            saved === "dark" ||
+            (saved === "system" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        } catch (error) {
+          /* storage unavailable: fall back to the light theme */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

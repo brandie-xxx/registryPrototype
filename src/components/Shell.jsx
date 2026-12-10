@@ -236,6 +236,10 @@ export default function Shell({
             <MenuIcon className="h-4 w-4" />
           </Button>
 
+          {/* The coat of arms stays in the top bar, so every page carries the
+              system mark even when the rail is collapsed. */}
+          <CoatOfArms size="xs" className="hidden shrink-0 sm:inline-grid" />
+
           <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-fg-subtle">
             {breadcrumb.map((crumb, index) => (
               <span key={crumb} className="flex items-center gap-1.5">
