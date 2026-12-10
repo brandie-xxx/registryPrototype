@@ -30,11 +30,16 @@ class SinglePageApp(StaticFiles):
     # Keep Starlette from short-circuiting a missing file with its own 404;
     # the HTTPException below becomes the chance to serve the SPA shell.
     async def get_response(self, path: str, scope: Scope):
+        # Only a plain GET for a page path may fall back to the shell. Query
+        # strings (e.g. ?status=Declined) must reach the API: answering them
+        # with index.html would hide an API route behind the app.
+        has_query = bool(scope.get("query_string"))
+        page_like = "." not in path.rsplit("/", 1)[-1]
         try:
             return await super().get_response(path, scope)
         except StarletteHTTPException as exc:
-            page_like = "." not in path.rsplit("/", 1)[-1]
-            if exc.status_code == 404 and page_like and scope["method"] in ("GET", "HEAD"):
+            allowed = scope["method"] in ("GET", "HEAD") and page_like and not has_query
+            if exc.status_code == 404 and allowed:
                 return FileResponse(DIST_DIR / "index.html", status_code=200)
             raise
 

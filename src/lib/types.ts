@@ -9,6 +9,30 @@
 
 export type Role = "registry" | "department" | "audit";
 
+export type AccessRequestStatus = "Pending" | "Approved" | "Declined";
+
+export interface AccessRequest {
+  id: string;
+  reference: string;
+  name: string;
+  email: string;
+  department: string;
+  staffNumber: string;
+  reason: string;
+  status: AccessRequestStatus;
+  createdAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  note: string | null;
+  userId: string | null;
+}
+
+export interface AccessRequestInvitation {
+  request: AccessRequest;
+  accountCreated: boolean;
+  signInAs: string;
+}
+
 export interface User {
   id: string;
   name: string;

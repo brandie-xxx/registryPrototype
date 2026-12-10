@@ -9,6 +9,8 @@
  */
 
 import type {
+  AccessRequest,
+  AccessRequestInvitation,
   AuditEvent,
   Challenge,
   DespatchResult,
@@ -138,6 +140,36 @@ export const auth = {
     }),
   me: () => request<User>("/auth/me"),
   signOut: () => request<void>("/auth/sign-out", { method: "POST" }),
+};
+
+/* -------------------------------------------------------- access requests */
+
+export interface AccessRequestPayload {
+  name: string;
+  email: string;
+  department: string;
+  staff_number: string;
+  reason?: string;
+}
+
+export const accessRequests = {
+  /** Public: how an officer who cannot sign in reaches the registry. */
+  submit: (payload: AccessRequestPayload) =>
+    request<AccessRequest>("/access-requests", { method: "POST", body: payload }),
+  /** Registry only: the approvals queue. */
+  list: (status: "Pending" | "Approved" | "Declined" | "all" = "Pending") =>
+    request<AccessRequest[]>(`/access-requests${query({ status })}`),
+  count: () => request<{ pending: number }>("/access-requests/count"),
+  approve: (id: string, note = "") =>
+    request<AccessRequestInvitation>(`/access-requests/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      body: { note },
+    }),
+  decline: (id: string, note = "") =>
+    request<AccessRequest>(`/access-requests/${encodeURIComponent(id)}/decline`, {
+      method: "POST",
+      body: { note },
+    }),
 };
 
 /* --------------------------------------------------------------- records */

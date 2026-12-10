@@ -6,6 +6,7 @@ import {
   PackageOpen,
   ScrollText,
   Upload,
+  UserPlus,
 } from "lucide-react";
 import type { LucideIcon, LucideProps } from "lucide-react";
 import type { Role } from "./types";
@@ -26,6 +27,7 @@ const REGISTRY_SECTIONS: NavSection[] = [
   { key: "custody", title: "Custody desk", icon: PackageOpen },
   { key: "repository", title: "Document repository", icon: FolderTree },
   { key: "manage", title: "Record register", icon: FilePlus2 },
+  { key: "requests", title: "Access requests", icon: UserPlus },
   { label: "Governance", key: "logs", title: "Audit trail", icon: ScrollText },
 ];
 
@@ -45,6 +47,7 @@ export const SECTION_TITLES: Record<string, string> = {
   custody: "Custody desk",
   repository: "Document repository",
   manage: "Record register",
+  requests: "Access requests",
   logs: "Audit trail",
   inbox: "Secure inbox",
 };

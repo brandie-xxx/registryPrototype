@@ -52,6 +52,38 @@ class SessionOut(BaseModel):
     user: UserOut
 
 
+class AccessRequestIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=254)
+    department: str = Field(min_length=2, max_length=160)
+    staff_number: str = Field(min_length=1, max_length=40)
+    reason: str = Field(default="", max_length=1000)
+
+
+class AccessRequestOut(BaseModel):
+    id: str
+    reference: str
+    name: str
+    email: str
+    department: str
+    staffNumber: str
+    reason: str
+    status: Literal["Pending", "Approved", "Declined"]
+    createdAt: str
+    decidedAt: str | None = None
+    decidedBy: str | None = None
+    note: str | None = None
+    userId: str | None = None
+
+
+class AccountInvitation(BaseModel):
+    """Returned once when the registry approves a request."""
+
+    request: AccessRequestOut
+    accountCreated: bool
+    signInAs: str
+
+
 # ---------------------------------------------------------------- custody
 
 
