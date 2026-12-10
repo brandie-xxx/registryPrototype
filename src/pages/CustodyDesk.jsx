@@ -19,12 +19,10 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { cx } from "../lib/cx";
-import {
-  daysUntil,
-  formatDate,
-  formatDateTime,
-  records as seedRecords,
-} from "../data/registry";
+import { ApiError, records } from "../lib/api";
+import { useResource } from "../lib/useResource";
+import { daysUntil, formatDate, formatDateTime } from "../data/registry";
+import { ErrorState, Loading, Spinner } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
 import Badge, { StatusBadge } from "../components/Badge";
 import Button from "../components/Button";
@@ -46,10 +44,6 @@ const CONDITIONS = [
   ["Minor wear", "Folder jacket needs replacing"],
   ["Discrepancy", "Folios missing — flag for audit"],
 ];
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function inDays(days) {
   const date = new Date();
@@ -167,13 +161,17 @@ function RecordBanner({ record }) {
 
 /* -------------------------------------------------------------------------- */
 
-export default function CustodyDesk({ onNavigate }) {
-  const [files, setFiles] = useState(seedRecords);
+export default function CustodyDesk({ onNavigate, readOnly }) {
+  const { data, loading, error, reload } = useResource("custody", () => records.list());
+  const files = data ?? [];
   const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [activeId, setActiveId] = useState(null);
   const [mode, setMode] = useState(null); // "issue" | "receive"
   const [receipt, setReceipt] = useState(null);
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const [issueForm, setIssueForm] = useState({
     entity: "",
@@ -195,22 +193,36 @@ export default function CustodyDesk({ onNavigate }) {
   const set = (setter) => (key) => (event) =>
     setter((prev) => ({ ...prev, [key]: event.target.value }));
 
-  const locate = (value) => {
-    const term = value.trim().toLowerCase();
+  const locate = async (value) => {
+    const term = value.trim();
     if (!term) return;
-    const found = files.find(
-      (file) =>
-        file.id.toLowerCase() === term || file.title.toLowerCase().includes(term),
-    );
     setQuery(value);
-    if (found) {
-      setActiveId(found.id);
-      setNotFound(false);
-      setMode(null);
-      setReceipt(null);
-    } else {
-      setActiveId(null);
-      setNotFound(true);
+    setSearching(true);
+    setNotFound(false);
+    setActionError("");
+    try {
+      // Exact ID first, then the register's own title search.
+      let found = files.find(
+        (file) => file.id.toLowerCase() === term.toLowerCase(),
+      );
+      if (!found) {
+        const matches = await records.list({ q: term });
+        found =
+          matches.find((file) => file.id.toLowerCase() === term.toLowerCase()) ??
+          matches[0];
+      }
+      if (found) {
+        setActiveId(found.id);
+        setMode(null);
+        setReceipt(null);
+      } else {
+        setActiveId(null);
+        setNotFound(true);
+      }
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Lookup failed.");
+    } finally {
+      setSearching(false);
     }
   };
 
@@ -231,65 +243,81 @@ export default function CustodyDesk({ onNavigate }) {
     setReturnForm({ condition: CONDITIONS[0][0], shelf: SHELVES[0], notes: "" });
   };
 
-  const confirmIssue = (event) => {
+  const confirmIssue = async (event) => {
     event.preventDefault();
-    const holder = {
-      name: issueForm.name,
-      entity: issueForm.entity,
-      contact: issueForm.contact || "On file at the registry",
-      issuedAt: today(),
-      dueAt: issueForm.due,
-    };
-    const updated = {
-      ...active,
-      status: "On loan",
-      holder,
-      handledBy: "T. F. Moyo",
-      updatedAt: new Date().toISOString(),
-    };
-    setFiles((prev) => prev.map((file) => (file.id === active.id ? updated : file)));
-    setReceipt({
-      kind: "issue",
-      reference: `TX-${Math.floor(100000 + Math.random() * 900000)}`,
-      at: new Date().toISOString(),
-      lines: [
-        ["Record", `${active.id} — ${active.title}`],
-        ["Issued to", `${holder.name}, ${holder.entity}`],
-        ["Return due", formatDate(holder.dueAt)],
-        ["Handover", issueForm.sealed ? "Sealed jacket · folio count signed" : "Open jacket"],
-      ],
-    });
-    setMode(null);
+    if (!active) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const result = await records.issue(active.id, {
+        entity: issueForm.entity,
+        name: issueForm.name,
+        contact: issueForm.contact,
+        due: issueForm.due,
+        sealed: issueForm.sealed,
+        notes: issueForm.notes,
+      });
+      setReceipt({
+        kind: "issue",
+        reference: result.reference,
+        at: result.at,
+        lines: [
+          ["Record", `${active.id} — ${active.title}`],
+          ["Issued to", `${issueForm.name}, ${issueForm.entity}`],
+          ["Return due", formatDate(issueForm.due)],
+          ["Handover", issueForm.sealed ? "Sealed jacket · folio count signed" : "Open jacket"],
+        ],
+      });
+      setMode(null);
+      reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "The issue could not be recorded.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const confirmReturn = (event) => {
+  const confirmReturn = async (event) => {
     event.preventDefault();
+    if (!active) return;
     const prior = active.holder;
     const discrepancy = returnForm.condition === "Discrepancy";
-    const updated = {
-      ...active,
-      // A discrepancy keeps the folder at the desk, flagged for audit.
-      status: discrepancy ? "Overdue" : "Available",
-      shelf: discrepancy ? "Held at desk · flagged for audit" : returnForm.shelf,
-      holder: null,
-      handledBy: "T. F. Moyo",
-      updatedAt: new Date().toISOString(),
-    };
-    setFiles((prev) => prev.map((file) => (file.id === active.id ? updated : file)));
-    setReceipt({
-      kind: "return",
-      reference: `TX-${Math.floor(100000 + Math.random() * 900000)}`,
-      at: new Date().toISOString(),
-      lines: [
-        ["Record", `${active.id} — ${active.title}`],
-        ["Received from", prior ? `${prior.name}, ${prior.entity}` : "Registry counter"],
-        ["Condition", returnForm.condition],
-        [discrepancy ? "Held at" : "Shelved at", discrepancy ? "Desk · audit flag" : returnForm.shelf],
-        ...(discrepancy ? [["Escalation", "Flagged for audit — folio count does not reconcile"]] : []),
-      ],
-    });
-    setMode(null);
+    setBusy(true);
+    setActionError("");
+    try {
+      const result = await records.receive(active.id, {
+        condition: returnForm.condition,
+        shelf: returnForm.shelf,
+        notes: returnForm.notes,
+      });
+      setReceipt({
+        kind: "return",
+        reference: result.reference,
+        at: result.at,
+        lines: [
+          ["Record", `${active.id} — ${active.title}`],
+          ["Received from", prior ? `${prior.name}, ${prior.entity}` : "Registry counter"],
+          ["Condition", returnForm.condition],
+          [discrepancy ? "Held at" : "Shelved at", discrepancy ? "Desk · audit flag" : returnForm.shelf],
+          ...(discrepancy ? [["Escalation", "Flagged for audit — folio count does not reconcile"]] : []),
+        ],
+      });
+      setMode(null);
+      reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "The return could not be recorded.");
+    } finally {
+      setBusy(false);
+    }
   };
+
+  if (loading && !data) {
+    return (
+      <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <Loading rows={5} label="Opening the custody desk" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -322,6 +350,13 @@ export default function CustodyDesk({ onNavigate }) {
         }
       />
 
+      {error ? <ErrorState message={error} onRetry={reload} /> : null}
+      {actionError ? (
+        <p role="alert" className="mt-4 rounded-lg bg-danger-50 px-3.5 py-2.5 text-[12.5px] font-medium text-danger-700 ring-1 ring-inset ring-danger-500/20">
+          {actionError}
+        </p>
+      ) : null}
+
       {/* Scan / identify -------------------------------------------------- */}
       <Card className="mt-7">
         <CardBody className="py-4">
@@ -349,8 +384,15 @@ export default function CustodyDesk({ onNavigate }) {
                 />
               </div>
             </Field>
-            <Button type="submit" variant="primary" size="md" icon={ScanLine} className="h-10 sm:mb-0">
-              Identify folder
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              icon={searching ? Spinner : ScanLine}
+              className="h-10 sm:mb-0"
+              disabled={searching}
+            >
+              {searching ? "Looking up" : "Identify folder"}
             </Button>
           </form>
 
@@ -409,7 +451,12 @@ export default function CustodyDesk({ onNavigate }) {
           <RecordBanner record={active} />
 
           {/* Actions ------------------------------------------------------ */}
-          {!mode && !receipt ? (
+          {readOnly ? (
+            <p className="rounded-lg border border-paper-line bg-white px-4 py-3 text-[12.5px] text-ink-500">
+              <span className="font-semibold text-ink-800">Oversight mode.</span> You can
+              inspect custody, but issuing and receiving stay with the registry desk.
+            </p>
+          ) : !mode && !receipt ? (
             <div className="flex flex-col gap-2 sm:flex-row">
               {active.holder ? (
                 <Button
@@ -542,10 +589,10 @@ export default function CustodyDesk({ onNavigate }) {
                   <Button
                     type="submit"
                     variant="primary"
-                    icon={ShieldCheck}
-                    disabled={!issueForm.entity.trim() || !issueForm.name.trim()}
+                    icon={busy ? Spinner : ShieldCheck}
+                    disabled={busy || !issueForm.entity.trim() || !issueForm.name.trim()}
                   >
-                    Authorise issue
+                    {busy ? "Recording issue" : "Authorise issue"}
                   </Button>
                 </CardFooter>
               </form>
@@ -635,8 +682,8 @@ export default function CustodyDesk({ onNavigate }) {
                   <Button variant="ghost" onClick={() => setMode(null)}>
                     Cancel
                   </Button>
-                  <Button type="submit" variant="ink" icon={Check}>
-                    Confirm return
+                  <Button type="submit" variant="ink" icon={busy ? Spinner : Check} disabled={busy}>
+                    {busy ? "Recording return" : "Confirm return"}
                   </Button>
                 </CardFooter>
               </form>

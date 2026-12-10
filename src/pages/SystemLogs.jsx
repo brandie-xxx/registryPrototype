@@ -8,11 +8,10 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import {
-  auditLog,
-  formatDate,
-  formatDateTime,
-} from "../data/registry";
+import { audit } from "../lib/api";
+import { useResource } from "../lib/useResource";
+import { formatDate, formatDateTime } from "../data/registry";
+import { ErrorState, Loading } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
 import Badge from "../components/Badge";
 import Button from "../components/Button";
@@ -51,26 +50,36 @@ export default function SystemLogs({ user }) {
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState("all");
 
-  const visible = useMemo(
-    () =>
-      auditLog.filter((entry) => {
-        const matchesQuery =
-          !query ||
-          [entry.user, entry.action, entry.target, entry.ip]
-            .join(" ")
-            .toLowerCase()
-            .includes(query.toLowerCase());
-        const matchesOutcome =
-          outcome === "all" || entry.outcome.toLowerCase() === outcome;
-        return matchesQuery && matchesOutcome;
-      }),
-    [query, outcome],
+  // Filtering happens server-side; the key decides when to refetch.
+  const { data, loading, error, reload } = useResource(
+    `${query}|${outcome}`,
+    () => audit.trail({ q: query, outcome: outcome === "all" ? "" : outcome }),
   );
+  const auditLog = useMemo(() => data ?? [], [data]);
+  const visible = auditLog;
 
   const blocked = auditLog.filter((entry) => entry.outcome === "Blocked").length;
 
+  const exportCsv = async () => {
+    downloadLog(visible);
+    try {
+      await audit.noteExport();
+    } catch {
+      /* the download already happened */
+    }
+  };
+
+  if (loading && !data) {
+    return (
+      <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <Loading rows={6} label="Loading the audit trail" />
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      {error ? <ErrorState message={error} onRetry={reload} /> : null}
       <ScreenHeader
         eyebrow="Governance"
         title="Audit trail"
@@ -98,7 +107,7 @@ export default function SystemLogs({ user }) {
             <Button
               variant="ink"
               icon={Download}
-              onClick={() => downloadLog(visible)}
+              onClick={exportCsv}
             >
               Export CSV
             </Button>
@@ -149,7 +158,7 @@ export default function SystemLogs({ user }) {
         <CardHeader
           icon={ShieldAlert}
           title="Event log"
-          description={`Showing ${visible.length} of ${auditLog.length} recorded events`}
+          description={`${visible.length} recorded event${visible.length === 1 ? "" : "s"} in this view`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {["all", "success", "blocked"].map((option) => (

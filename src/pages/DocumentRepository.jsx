@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -13,7 +13,10 @@ import {
   Upload,
 } from "lucide-react";
 import { cx } from "../lib/cx";
-import { formatDate, repositoryTree as seedTree } from "../data/registry";
+import { ApiError, repository } from "../lib/api";
+import { useResource } from "../lib/useResource";
+import { formatDate } from "../data/registry";
+import { ErrorState, Loading, Spinner } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
 import Button from "../components/Button";
 import { Card, CardFooter, CardHeader } from "../components/Card";
@@ -53,83 +56,139 @@ function FileIcon({ type }) {
 }
 
 export default function DocumentRepository({ readOnly }) {
-  const [tree, setTree] = useState(seedTree);
-  const [expanded, setExpanded] = useState(() =>
-    Object.fromEntries(Object.keys(seedTree).map((key, index) => [key, index === 0])),
-  );
-  const [active, setActive] = useState({
-    category: "Ministry Administration",
-    folder: "Internal Circulars",
-  });
+  const planRes = useResource("file-plan", () => repository.plan());
+  const tree = planRes.data?.tree ?? {};
+  const [expanded, setExpanded] = useState({});
+  const [active, setActive] = useState(null);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [modal, setModal] = useState(null);
   const [draft, setDraft] = useState("");
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [fileError, setFileError] = useState("");
 
-  const folders = Object.keys(tree[active.category] ?? {});
-  const files = tree[active.category]?.[active.folder] ?? [];
+  const categoriesList = Object.keys(tree);
+  const current =
+    active && tree[current?.category]
+      ? active
+      : categoriesList[0]
+        ? {
+            category: categoriesList[0],
+            folder: Object.keys(tree[categoriesList[0]])[0],
+          }
+        : null;
 
-  const totalDocuments = useMemo(
+  const isExpanded = (category) =>
+    expanded[category] ?? category === current?.category;
+
+  const docsRes = useResource(
+    current ? `${current.category}|${current.folder}` : "none",
     () =>
-      Object.values(tree).reduce(
-        (total, category) =>
-          total + Object.values(category).reduce((sum, list) => sum + list.length, 0),
-        0,
-      ),
-    [tree],
+      current
+        ? repository.documents(current.category, current.folder)
+        : Promise.resolve([]),
+    { enabled: Boolean(current) },
+  );
+  const files = docsRes.data ?? [];
+  const folders = current ? Object.keys(tree[current.category] ?? {}) : [];
+
+  const totalDocuments = Object.values(tree).reduce(
+    (total, category) => total + Object.values(category).reduce((sum, n) => sum + n, 0),
+    0,
   );
 
-  const visible = files.filter((file) => {
+  const visible = files.filter((doc) => {
     const matchesQuery =
       !query ||
-      file.title.toLowerCase().includes(query.toLowerCase()) ||
-      file.id.toLowerCase().includes(query.toLowerCase());
-    const matchesType = typeFilter === "all" || file.type === typeFilter;
+      doc.title.toLowerCase().includes(query.toLowerCase()) ||
+      doc.id.toLowerCase().includes(query.toLowerCase());
+    const matchesType = typeFilter === "all" || doc.type === typeFilter;
     return matchesQuery && matchesType;
   });
 
   const toggleCategory = (category) =>
-    setExpanded((prev) => ({ ...prev, [category]: !prev[category] }));
+    setExpanded((prev) => ({ ...prev, [category]: !isExpanded(category) }));
 
   const openModal = (kind) => {
     setDraft("");
+    setFile(null);
+    setActionError("");
+    setFileError("");
     setModal(kind);
   };
 
-  const submitNewFolder = (event) => {
-    event.preventDefault();
-    const name = draft.trim();
-    if (!name) return;
-    setTree((prev) => ({
-      ...prev,
-      [active.category]: { ...prev[active.category], [name]: [] },
-    }));
-    setExpanded((prev) => ({ ...prev, [active.category]: true }));
-    setActive((prev) => ({ ...prev, folder: name }));
-    setModal(null);
+  const refreshAll = () => {
+    planRes.reload();
+    docsRes.reload();
   };
 
-  const submitUpload = (event) => {
+  const submitNewFolder = async (event) => {
+    event.preventDefault();
+    const name = draft.trim();
+    if (!name || !current) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await repository.createFolder(current.category, name);
+      setExpanded((prev) => ({ ...prev, [current.category]: true }));
+      setActive({ category: current.category, folder: name });
+      setModal(null);
+      refreshAll();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "The folder could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitUpload = async (event) => {
     event.preventDefault();
     const title = draft.trim();
-    if (!title) return;
-    const entry = {
-      id: `DOC-${Math.floor(1000 + Math.random() * 9000)}`,
-      title,
-      date: new Date().toISOString().slice(0, 10),
-      size: `${(Math.random() * 4 + 1).toFixed(1)} MB`,
-      type: "PDF",
-      owner: "Registry & Records Management",
-    };
-    setTree((prev) => ({
-      ...prev,
-      [active.category]: {
-        ...prev[active.category],
-        [active.folder]: [entry, ...prev[active.category][active.folder]],
-      },
-    }));
-    setModal(null);
+    if (!title || !current) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const data = new FormData();
+      data.append("category", current.category);
+      data.append("folder", current.folder);
+      data.append("title", title);
+      data.append("kind", file && /\.xlsx$/i.test(file.name) ? "XLSX" : "PDF");
+      if (file) data.append("file", file);
+      await repository.upload(data);
+      setModal(null);
+      refreshAll();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "The document could not be uploaded.");
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const download = async (doc) => {
+    setFileError("");
+    try {
+      const response = await repository.download(doc.id);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = doc.title;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setFileError(err instanceof ApiError ? err.message : "The document could not be downloaded.");
+    }
+  };
+
+  if (planRes.loading && !planRes.data) {
+    return (
+      <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <Loading rows={5} label="Loading the file plan" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -145,10 +204,6 @@ export default function DocumentRepository({ readOnly }) {
             <span className="text-ink-300">·</span>
             <span className="tabular text-[11.5px] font-medium text-ink-500">
               {totalDocuments} digital documents
-            </span>
-            <span className="text-ink-300">·</span>
-            <span className="text-[11.5px] font-medium text-ink-500">
-              Mirrors 48 vault shelves
             </span>
           </>
         }
@@ -166,6 +221,17 @@ export default function DocumentRepository({ readOnly }) {
         }
       />
 
+      {planRes.error ? <ErrorState message={planRes.error} onRetry={planRes.reload} /> : null}
+      {docsRes.error ? <ErrorState message={docsRes.error} onRetry={docsRes.reload} /> : null}
+      {fileError ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg bg-danger-50 px-3.5 py-2.5 text-[12.5px] font-medium text-danger-700 ring-1 ring-inset ring-danger-500/20"
+        >
+          {fileError}
+        </p>
+      ) : null}
+
       <div className="mt-7 grid grid-cols-1 gap-5 lg:grid-cols-[268px_minmax(0,1fr)]">
         {/* File plan ---------------------------------------------------- */}
         <aside>
@@ -178,7 +244,7 @@ export default function DocumentRepository({ readOnly }) {
             />
             <nav aria-label="File plan" className="max-h-[62vh] overflow-y-auto p-2">
               {Object.keys(tree).map((category) => {
-                const open = expanded[category];
+                const open = isExpanded(category);
                 return (
                   <div key={category} className="mb-0.5">
                     <button
@@ -194,14 +260,14 @@ export default function DocumentRepository({ readOnly }) {
                       )}
                       <span className="truncate">{category}</span>
                       <span className="tabular ml-auto text-[10.5px] font-medium text-ink-300">
-                        {Object.keys(tree[category]).length}
+                        {Object.keys(tree[category]).length} folders
                       </span>
                     </button>
                     {open ? (
                       <ul className="ml-[15px] mt-0.5 space-y-0.5 border-l border-paper-line pl-2">
                         {Object.keys(tree[category]).map((folder) => {
                           const isActive =
-                            active.category === category && active.folder === folder;
+                            current?.category === category && current?.folder === folder;
                           return (
                             <li key={folder}>
                               <button
@@ -222,7 +288,7 @@ export default function DocumentRepository({ readOnly }) {
                                 )}
                                 <span className="truncate">{folder}</span>
                                 <span className="tabular ml-auto text-[10.5px] text-ink-300">
-                                  {tree[category][folder].length}
+                                  {tree[category][folder]}
                                 </span>
                               </button>
                             </li>
@@ -237,7 +303,7 @@ export default function DocumentRepository({ readOnly }) {
             {!readOnly ? (
               <CardFooter className="justify-center">
                 <Button variant="ghost" size="sm" icon={FolderPlus} onClick={() => openModal("folder")}>
-                  Add folder to {active.category.split(" ")[0]}…
+                  Add folder to {current?.category.split(" ")[0]}…
                 </Button>
               </CardFooter>
             ) : null}
@@ -254,18 +320,18 @@ export default function DocumentRepository({ readOnly }) {
                     Repository
                   </button>
                   <ChevronRight className="h-3 w-3" />
-                  <span>{active.category}</span>
+                  <span>{current?.category}</span>
                 </nav>
                 <h2 className="mt-1 flex items-center gap-2 font-serif text-[19px] font-semibold text-ink-900">
                   <FolderOpen className="h-4.5 w-4.5 text-forest-600" strokeWidth={1.8} />
-                  {active.folder}
+                  {current?.folder}
                 </h2>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <SearchInput
                   className="w-full sm:w-60"
-                  placeholder={`Search in ${active.folder}`}
+                  placeholder={`Search in ${current?.folder}`}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   aria-label="Search documents"
@@ -289,7 +355,7 @@ export default function DocumentRepository({ readOnly }) {
             </div>
 
             <DataTable
-              caption={`Documents in ${active.folder}`}
+              caption={`Documents in ${current?.folder}`}
               rows={visible}
               getRowKey={(row) => row.id}
               columns={[
@@ -345,7 +411,10 @@ export default function DocumentRepository({ readOnly }) {
                         variant="ghost"
                         size="sm"
                         aria-label={`Download ${row.title}`}
-                        onClick={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          download(row);
+                        }}
                       >
                         <Download className="h-3.5 w-3.5" />
                       </Button>
@@ -357,8 +426,9 @@ export default function DocumentRepository({ readOnly }) {
                         }
                       >
                         <MenuItem icon={FileText}>View details</MenuItem>
-                        <MenuItem icon={Download}>Download copy</MenuItem>
-                        {!readOnly ? <MenuItem icon={FolderPlus}>Move to folder…</MenuItem> : null}
+                        <MenuItem icon={Download} onClick={() => download(row)}>
+                          Download copy
+                        </MenuItem>
                       </Menu>
                     </div>
                   ),
@@ -397,13 +467,15 @@ export default function DocumentRepository({ readOnly }) {
               }
             >
             {folders
-              .filter((folder) => folder !== active.folder)
+              .filter((folder) => folder !== current?.folder)
               .slice(0, 2)
               .map((folder) => (
                 <button
-                  key={`${active.category}-${folder}`}
+                  key={`${current?.category}-${folder}`}
                   type="button"
-                  onClick={() => setActive((prev) => ({ ...prev, folder }))}
+                  onClick={() =>
+                    setActive({ category: current?.category, folder })
+                  }
                   className="group rounded-card border border-paper-line bg-white p-4 text-left shadow-card transition hover:border-ink-300 hover:shadow-raised"
                 >
                   <div className="flex items-center justify-between">
@@ -412,9 +484,9 @@ export default function DocumentRepository({ readOnly }) {
                   </div>
                   <p className="mt-3 text-[13px] font-semibold text-ink-900">{folder}</p>
                   <p className="mt-0.5 text-[11.5px] text-ink-400">
-                    {tree[active.category][folder].length}{" "}
-                    {tree[active.category][folder].length === 1 ? "document" : "documents"} ·{" "}
-                    {active.category}
+                    {tree[current?.category][folder]}{" "}
+                    {tree[current?.category][folder] === 1 ? "document" : "documents"} ·{" "}
+                    {current?.category}
                   </p>
                 </button>
               ))}
@@ -426,7 +498,7 @@ export default function DocumentRepository({ readOnly }) {
       {/* Modals --------------------------------------------------------- */}
       {modal === "folder" ? (
         <Modal
-          title={`New folder in ${active.category}`}
+          title={`New folder in ${current?.category}`}
           description="Folders mirror the physical part-files kept on the shelf."
           icon={FolderPlus}
           onClose={() => setModal(null)}
@@ -435,8 +507,13 @@ export default function DocumentRepository({ readOnly }) {
               <Button variant="ghost" onClick={() => setModal(null)}>
                 Cancel
               </Button>
-              <Button variant="primary" onClick={submitNewFolder}>
-                Create folder
+              <Button
+                variant="primary"
+                onClick={submitNewFolder}
+                icon={busy ? Spinner : undefined}
+                disabled={busy || !draft.trim()}
+              >
+                {busy ? "Creating" : "Create folder"}
               </Button>
             </>
           }
@@ -458,7 +535,7 @@ export default function DocumentRepository({ readOnly }) {
 
       {modal === "upload" ? (
         <Modal
-          title={`Upload to ${active.folder}`}
+          title={`Upload to ${current?.folder}`}
           description="The file is hashed on arrival and added to the audit trail."
           icon={Upload}
           onClose={() => setModal(null)}
@@ -467,20 +544,38 @@ export default function DocumentRepository({ readOnly }) {
               <Button variant="ghost" onClick={() => setModal(null)}>
                 Cancel
               </Button>
-              <Button variant="primary" onClick={submitUpload}>
-                Upload document
+              <Button
+                variant="primary"
+                onClick={submitUpload}
+                icon={busy ? Spinner : undefined}
+                disabled={busy || !draft.trim()}
+              >
+                {busy ? "Uploading" : "Upload document"}
               </Button>
             </>
           }
         >
           <form onSubmit={submitUpload} className="space-y-4">
-            <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-paper-line-strong bg-paper-raised px-4 py-8 text-center">
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-paper-line-strong bg-paper-raised px-4 py-8 text-center transition hover:border-forest-500/50 hover:bg-forest-50/40">
               <Upload className="h-6 w-6 text-ink-300" strokeWidth={1.6} />
-              <p className="mt-2 text-[13px] font-semibold text-ink-800">
-                Drop your file here
+              <span className="mt-2 text-[13px] font-semibold text-ink-800">
+                {file ? file.name : "Choose a file, or catalogue it without one"}
+              </span>
+              <span className="text-[11.5px] text-ink-400">
+                PDF, DOCX or XLSX · up to 25 MB
+              </span>
+              <input
+                type="file"
+                accept=".pdf,.docx,.xlsx"
+                className="sr-only"
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            {actionError ? (
+              <p role="alert" className="text-[12px] font-medium text-danger-600">
+                {actionError}
               </p>
-              <p className="text-[11.5px] text-ink-400">PDF, DOCX or XLSX · up to 10 MB</p>
-            </div>
+            ) : null}
             <Field label="Document title" htmlFor="upload-title" required>
               <TextInput
                 id="upload-title"

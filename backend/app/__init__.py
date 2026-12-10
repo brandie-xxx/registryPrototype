@@ -1,0 +1,1 @@
+"""MICT EDMS backend package."""

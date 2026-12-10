@@ -8,102 +8,92 @@ import {
   ShieldX,
 } from "lucide-react";
 import { cx } from "../lib/cx";
-import {
-  currentAuditUser,
-  currentDepartmentUser,
-  currentRegistryUser,
-  ministry,
-} from "../data/registry";
+import { ApiError, auth } from "../lib/api";
+import { ministry } from "../data/registry";
 import { CoatOfArms } from "../components/CoatOfArms";
 import Button from "../components/Button";
 import { Field, TextInput } from "../components/Input";
+import { Spinner } from "../components/States";
 
-// Directory profiles that route to each role. Any of them signs into the
-// prototype; the password is shared.
+// Directory profiles for the preview. These mirror the accounts seeded by the
+// API (backend/app/seed.py) and share one prototype password.
 const PROFILES = [
   {
     key: "registry",
     label: "Registry",
     detail: "Full custody desk",
     email: "t.moyo@mict.gov.zw",
-    user: currentRegistryUser,
   },
   {
     key: "department",
     label: "Department",
     detail: "Secure inbox",
     email: "e.kanyemba@mict.gov.zw",
-    user: currentDepartmentUser,
   },
   {
     key: "audit",
     label: "Audit",
     detail: "Read-only oversight",
     email: "r.nyandoro@mict.gov.zw",
-    user: currentAuditUser,
   },
 ];
 
-// Exact address first, then a unique partial match: "audit", "registry",
-// "dept". Ambiguous input ("ict") deliberately matches nothing.
-function resolveAccount(value) {
-  const normalised = value.trim().toLowerCase();
-  if (!normalised) return null;
-
-  const exact = PROFILES.find((account) => account.email === normalised);
-  if (exact) return exact;
-
-  const aliases = { registry: ["registry", "clerk"], department: ["department", "dept"], audit: ["audit"] };
-  const partial = PROFILES.filter((account) =>
-    aliases[account.key].some((alias) => normalised.includes(alias)),
-  );
-  return partial.length === 1 ? partial[0] : null;
-}
+const PROFILE_PASSWORD = "demo123";
 
 export default function Login({ onLogin }) {
   const [step, setStep] = useState("credentials");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [pending, setPending] = useState(null);
+  const [challenge, setChallenge] = useState(null);
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
-  const [expected, setExpected] = useState("");
   const [error, setError] = useState("");
   const [profileKey, setProfileKey] = useState(null);
+  const [busy, setBusy] = useState(false);
   const otpRefs = useRef([]);
 
-  const handleCredentials = (event) => {
+  const handleCredentials = async (event) => {
     event.preventDefault();
-    const account = resolveAccount(email);
-    if (!account) {
-      setError(
-        "We could not match that address to an active account. Choose one of the directory profiles below.",
-      );
-      return;
-    }
-    setPending(account);
-    setExpected(String(Math.floor(100000 + Math.random() * 900000)));
+    setBusy(true);
     setError("");
-    setOtp(["", "", "", "", "", ""]);
-    setStep("verify");
+    try {
+      const result = await auth.signIn(email.trim(), password);
+      setChallenge(result);
+      setOtp(["", "", "", "", "", ""]);
+      setStep("verify");
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Sign-in is unavailable right now. Try again in a moment.",
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   useEffect(() => {
     if (step === "verify") otpRefs.current[0]?.focus();
   }, [step]);
 
-  const handleVerify = (event) => {
+  const handleVerify = async (event) => {
     event.preventDefault();
-    if (otp.join("") !== expected) {
-      setError("That code did not match. Check the authenticator app and try again.");
-      return;
+    if (!challenge) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await auth.verify(challenge.challenge_id, otp.join(""));
+      onLogin(result);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Verification failed. Try again.");
+    } finally {
+      setBusy(false);
     }
-    onLogin(pending.user);
   };
 
   const applyProfile = (account) => {
     setProfileKey(account.key);
     setEmail(account.email);
-    setPassword("demo123");
+    setPassword(PROFILE_PASSWORD);
     setError("");
   };
 
@@ -235,7 +225,7 @@ export default function Login({ onLogin }) {
               <p className="mt-1.5 text-[13px] leading-relaxed text-ink-500">
                 {step === "credentials"
                   ? "Officers sign in with their official Ministry address. Access is recorded in the audit ledger."
-                  : `A six-digit code was issued to the authenticator registered to ${pending?.email}.`}
+                  : `A six-digit code was issued to the authenticator registered to ${challenge?.email}.`}
               </p>
             </div>
 
@@ -287,10 +277,12 @@ export default function Login({ onLogin }) {
                   variant="primary"
                   size="lg"
                   fullWidth
-                  iconRight={ArrowRight}
                   className="mt-1"
+                  disabled={busy}
+                  icon={busy ? Spinner : undefined}
+                  iconRight={busy ? undefined : ArrowRight}
                 >
-                  Continue
+                  {busy ? "Checking credentials" : "Continue"}
                 </Button>
               </form>
             ) : (
@@ -300,9 +292,20 @@ export default function Login({ onLogin }) {
                     <p className="text-[12.5px] font-semibold text-ink-700">
                       Six-digit code
                     </p>
-                    <span className="rounded bg-gold-100 px-1.5 py-0.5 font-mono text-[11.5px] font-semibold tracking-wider text-warn-700 ring-1 ring-inset ring-gold-500/30">
-One-time code · {expected}
-                    </span>
+                    {challenge?.demo_code ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const digits = challenge.demo_code.split("");
+                          setOtp(digits);
+                          otpRefs.current[5]?.focus();
+                        }}
+                        className="rounded bg-gold-100 px-1.5 py-0.5 font-mono text-[11.5px] font-semibold tracking-wider text-warn-700 ring-1 ring-inset ring-gold-500/30 transition hover:bg-gold-200"
+                        title="Fill this prototype code"
+                      >
+                        One-time code · {challenge.demo_code}
+                      </button>
+                    ) : null}
                   </div>
                   <div className="flex gap-2" role="group" aria-label="Verification code">
                     {otp.map((digit, index) => (
@@ -344,10 +347,10 @@ One-time code · {expected}
                     type="submit"
                     variant="primary"
                     className="flex-1"
-                    disabled={otp.join("").length !== 6}
-                    icon={KeyRound}
+                    disabled={otp.join("").length !== 6 || busy}
+                    icon={busy ? Spinner : KeyRound}
                   >
-                    Verify and sign in
+                    {busy ? "Verifying" : "Verify and sign in"}
                   </Button>
                 </div>
               </form>

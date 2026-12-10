@@ -15,13 +15,10 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { cx } from "../lib/cx";
-import {
-  formatDate,
-  formatDateTime,
-  formatRelative,
-  inbox as seedInbox,
-  ministry,
-} from "../data/registry";
+import { ApiError, dispatches as dispatchApi } from "../lib/api";
+import { useResource } from "../lib/useResource";
+import { formatDate, formatDateTime, formatRelative, ministry } from "../data/registry";
+import { ErrorState, Loading, Spinner } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
 import Badge, { StatusBadge } from "../components/Badge";
 import Button from "../components/Button";
@@ -30,24 +27,30 @@ import { FilterChip } from "../components/Controls";
 import { Field, TextArea } from "../components/Input";
 import Modal from "../components/Modal";
 
-const PIN = "1234";
-
 export default function DepartmentInbox({ user }) {
-  const [items, setItems] = useState(seedInbox);
-  const [selectedId, setSelectedId] = useState(seedInbox[0].id);
+  const { data, loading, error, reload } = useResource("inbox", () => dispatchApi.list());
+  const items = useMemo(() => data ?? [], [data]);
+  const [selectedId, setSelectedId] = useState(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [pinTarget, setPinTarget] = useState(null);
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
+  const [actionError, setActionError] = useState("");
   const [unlocked, setUnlocked] = useState(() => new Set());
   const toastTimer = useRef(null);
 
-  const selected = items.find((item) => item.id === selectedId) ?? null;
-  const unread = items.filter((item) => item.status === "Unread").length;
+  // The copy of the open item as returned by the server's last write (e.g.
+  // after a read receipt). Keyed by id so switching mail clears it.
+  const [receipts, setReceipts] = useState({});
+  const selected = selectedId
+    ? receipts[selectedId] ?? items.find((item) => item.id === selectedId) ?? null
+    : items[0] ?? null;
+  const unread = items.filter((item) => item.state === "Unread").length;
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
@@ -60,12 +63,37 @@ export default function DepartmentInbox({ user }) {
           item.id.toLowerCase().includes(query.toLowerCase());
         const matchesFilter =
           filter === "all" ||
-          (filter === "unread" && item.status === "Unread") ||
+          (filter === "unread" && item.state === "Unread") ||
           (filter === "urgent" && item.priority === "Urgent");
         return matchesQuery && matchesFilter;
       }),
     [items, query, filter],
   );
+
+  const announce = (message) => {
+    setToast(message);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 6000);
+  };
+
+  const reveal = async (item) => {
+    setSelectedId(item.id);
+    setActionError("");
+    if (item.state === "Unread") {
+      try {
+        const updated = await dispatchApi.read(item.id);
+        setReceipts((prev) => ({ ...prev, [item.id]: updated }));
+        reload();
+        announce(
+          `Read receipt transmitted back to the registry at ${formatDateTime(updated.readAt)}.`,
+        );
+      } catch (err) {
+        setActionError(
+          err instanceof ApiError ? err.message : "The read receipt could not be sent.",
+        );
+      }
+    }
+  };
 
   const openItem = (item) => {
     if (item.classification === "Confidential" && !unlocked.has(item.id)) {
@@ -77,40 +105,46 @@ export default function DepartmentInbox({ user }) {
     reveal(item);
   };
 
-  const reveal = (item) => {
-    setSelectedId(item.id);
-    if (item.status === "Unread") {
-      const readAt = new Date().toISOString();
-      setItems((prev) =>
-        prev.map((entry) =>
-          entry.id === item.id ? { ...entry, status: "Read", readAt } : entry,
-        ),
+  const submitPin = async (event) => {
+    event.preventDefault();
+    if (!pinTarget) return;
+    setPinBusy(true);
+    setPinError("");
+    try {
+      await dispatchApi.unlock(pinTarget.id, pin);
+      setUnlocked((prev) => new Set(prev).add(pinTarget.id));
+      const target = pinTarget;
+      setPinTarget(null);
+      reveal(target);
+    } catch (err) {
+      setPinError(
+        err instanceof ApiError ? err.message : "That PIN could not be checked. Try again.",
       );
-      setToast(`Read receipt transmitted back to Central Registry at ${formatDateTime(readAt)}.`);
-      window.clearTimeout(toastTimer.current);
-      toastTimer.current = window.setTimeout(() => setToast(""), 6000);
+    } finally {
+      setPinBusy(false);
     }
   };
 
-  const submitPin = (event) => {
+  const sendReply = async (event) => {
     event.preventDefault();
-    if (pin !== PIN) {
-      setPinError("That PIN is not recognised for this department.");
-      return;
+    if (!reply.trim() || !selected) return;
+    try {
+      await dispatchApi.reply(selected.id, reply);
+      setReply("");
+      setReplyOpen(false);
+      announce(`Reply sent to the registry and attached to ${selected.id}.`);
+    } catch (err) {
+      setPinError(err instanceof ApiError ? err.message : "The reply could not be sent.");
     }
-    setUnlocked((prev) => new Set(prev).add(pinTarget.id));
-    const target = pinTarget;
-    setPinTarget(null);
-    reveal(target);
   };
 
-  const sendReply = (event) => {
-    event.preventDefault();
-    if (!reply.trim()) return;
-    setReply("");
-    setReplyOpen(false);
-    setToast(`Reply sent to Central Registry and attached to ${selected?.id}.`);
-  };
+  if (loading && !data) {
+    return (
+      <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <Loading rows={5} label="Opening the mailbox" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -134,6 +168,16 @@ export default function DepartmentInbox({ user }) {
           </Button>
         }
       />
+
+      {error ? <ErrorState message={error} onRetry={reload} /> : null}
+      {actionError ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg bg-danger-50 px-3.5 py-2.5 text-[12.5px] font-medium text-danger-700 ring-1 ring-inset ring-danger-500/20"
+        >
+          {actionError}
+        </p>
+      ) : null}
 
       {toast ? (
         <div
@@ -189,7 +233,7 @@ export default function DepartmentInbox({ user }) {
           <ul className="flex-1 overflow-y-auto">
             {visible.map((item) => {
               const active = item.id === selectedId;
-              const unreadItem = item.status === "Unread";
+              const unreadItem = item.state === "Unread";
               return (
                 <li key={item.id}>
                   <button
@@ -246,7 +290,7 @@ export default function DepartmentInbox({ user }) {
                         {item.title}
                       </span>
                       <span className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-400">
-                        {item.from} · {formatRelative(item.dispatchedAt)}
+                        {item.from} · {formatRelative(item.issuedAt)}
                       </span>
                     </span>
                   </button>
@@ -284,10 +328,10 @@ export default function DepartmentInbox({ user }) {
                       {selected.title}
                     </h2>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <StatusBadge status={selected.status} />
+                      <StatusBadge status={selected.state} />
                       <StatusBadge status={selected.classification} />
                       <span className="text-[11.5px] text-ink-400">
-                        Routed by {selected.from} · {formatDateTime(selected.dispatchedAt)}
+                        Routed by {selected.from} · {formatDateTime(selected.issuedAt)}
                       </span>
                     </div>
                   </div>
@@ -323,7 +367,7 @@ export default function DepartmentInbox({ user }) {
                           File ref
                         </p>
                         <p className="tabular font-mono text-[11px] text-ink-700">{selected.id}</p>
-                        <p className="mt-1 text-[10px] text-ink-400">{formatDate(selected.dispatchedAt)}</p>
+                        <p className="mt-1 text-[10px] text-ink-400">{formatDate(selected.issuedAt)}</p>
                       </div>
                     </div>
                   </header>
@@ -442,8 +486,13 @@ export default function DepartmentInbox({ user }) {
               <Button variant="ghost" onClick={() => setPinTarget(null)}>
                 Cancel
               </Button>
-              <Button variant="ink" onClick={submitPin}>
-                Decrypt and open
+              <Button
+                variant="ink"
+                onClick={submitPin}
+                icon={pinBusy ? Spinner : undefined}
+                disabled={pinBusy || pin.length < 4}
+              >
+                {pinBusy ? "Checking PIN" : "Decrypt and open"}
               </Button>
             </>
           }
