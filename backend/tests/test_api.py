@@ -270,6 +270,70 @@ def main() -> None:
         inbox_audit = client.get("/api/audit", headers=dh)
         check("departments cannot read the audit trail", inbox_audit.status_code == 403)
 
+        print("access requests")
+        bad_email = client.post(
+            "/api/access-requests",
+            json={"name": "T. Chikafu", "email": "not-an-email", "department": "Cybersecurity Division", "staff_number": "48120"},
+        )
+        check("invalid email is refused", bad_email.status_code == 422)
+        anonymous_queue = client.get("/api/access-requests")
+        check("the queue needs the registry", anonymous_queue.status_code == 401)
+        dept_queue = client.get("/api/access-requests", headers=dh)
+        check("departments cannot see the queue", dept_queue.status_code == 403)
+
+        submitted = client.post(
+            "/api/access-requests",
+            json={
+                "name": "T. Chikafu",
+                "email": "t.chikafu@mict.gov.zw",
+                "department": "Cybersecurity Division",
+                "staff_number": "48120",
+                "reason": "Departmental inbox for the cyber unit",
+            },
+        )
+        check("an officer can request access", submitted.status_code == 201)
+        reference = submitted.json()["reference"]
+        check("the request carries a reference", reference.startswith("REQ-"))
+        again = client.post(
+            "/api/access-requests",
+            json={"name": "T. Chikafu", "email": "T.Chikafu@mict.gov.zw", "department": "Cybersecurity Division", "staff_number": "48120"},
+        )
+        check("a repeat request is idempotent", again.status_code == 201 and again.json()["id"] == submitted.json()["id"])
+        existing = client.post(
+            "/api/access-requests",
+            json={"name": "T. F. Moyo", "email": "t.moyo@mict.gov.zw", "department": "Registry & Records Management", "staff_number": "10001"},
+        )
+        check("an address with an account cannot request another", existing.status_code == 409)
+
+        queue = client.get("/api/access-requests", headers=rh)
+        check("the registry sees pending requests", queue.status_code == 200 and any(item["id"] == submitted.json()["id"] for item in queue.json()))
+        tally = client.get("/api/access-requests/count", headers=rh)
+        check("pending count", tally.status_code == 200 and tally.json()["pending"] >= 1)
+
+        approved = client.post(
+            f"/api/access-requests/{submitted.json()['id']}/approve",
+            json={"note": "Verified with the Chief Director."},
+            headers=rh,
+        )
+        check("approving issues an account", approved.status_code == 200 and approved.json()["accountCreated"] is True)
+        check("the approved request records the decision", approved.json()["request"]["status"] == "Approved" and approved.json()["request"]["decidedBy"] == "T. F. Moyo")
+        new_account = client.post("/api/auth/sign-in", json={"email": "t.chikafu@mict.gov.zw", "password": "demo123"})
+        check("the new account can sign in", new_account.status_code == 200)
+        twice = client.post(
+            f"/api/access-requests/{submitted.json()['id']}/decline", headers=rh
+        )
+        check("a decided request cannot be declined later", twice.status_code == 409)
+
+        declined = client.post(
+            "/api/access-requests",
+            json={"name": "A. Ncube", "email": "a.ncube@example.com", "department": "Human Resources", "staff_number": "99001", "reason": "Curious"},
+        )
+        client.post(f"/api/access-requests/{declined.json()['id']}/decline", json={"note": "Not a Ministry address."}, headers=rh)
+        declined_view = client.get(
+            "/api/access-requests", params={"status": "Declined"}, headers=rh
+        )
+        check("declines are kept for the record", any(item["id"] == declined.json()["id"] for item in declined_view.json()))
+
         print("repository")
         plan = client.get("/api/repository/plan", headers=rh)
         check("file plan loads", plan.status_code == 200 and "Ministry Administration" in plan.json()["tree"])

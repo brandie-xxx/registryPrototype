@@ -9,7 +9,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { cx } from "../lib/cx";
-import { ApiError, auth } from "../lib/api";
+import { ApiError, accessRequests as accessRequestsApi, auth } from "../lib/api";
 import type { Challenge, Session } from "../lib/types";
 import { ministry } from "../data/registry";
 import { CoatOfArms } from "../components/CoatOfArms";
@@ -150,16 +150,41 @@ export default function Login({ onLogin }: LoginProps) {
     setChallenge(null);
   };
 
-  const requestComplete = request.name.trim() && request.email.trim() && request.staffNumber.trim();
+  const requestComplete = Boolean(
+    request.name.trim() && request.email.trim() && request.staffNumber.trim(),
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [reference, setReference] = useState<string | null>(null);
 
-  const submitRequest = (event: React.FormEvent<HTMLFormElement>) => {
+  const submitRequest = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!requestComplete) {
-      setError("Add your name, official email and staff number so the registry can verify you.");
+    if (!requestComplete || submitting) {
+      if (!requestComplete) {
+        setError("Add your name, official email and staff number so the registry can verify you.");
+      }
       return;
     }
+    setSubmitting(true);
     setError("");
-    setStep("sent");
+    try {
+      const created = await accessRequestsApi.submit({
+        name: request.name.trim(),
+        email: request.email.trim(),
+        department: request.department,
+        staff_number: request.staffNumber.trim(),
+        reason: request.reason.trim(),
+      });
+      setReference(created.reference);
+      setStep("sent");
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "The request could not be sent. Try again in a moment.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -476,8 +501,17 @@ export default function Login({ onLogin }: LoginProps) {
                   <TextInput id="req-reason" value={request.reason} onChange={setRequestValue("reason")} placeholder="e.g. Departmental inbox and read receipts" />
                 </Field>
               </div>
-              <Button type="submit" variant="primary" size="lg" fullWidth className="mt-1" iconRight={ArrowRight} disabled={!requestComplete}>
-                Send request
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                className="mt-1"
+                iconRight={submitting ? undefined : ArrowRight}
+                icon={submitting ? Spinner : undefined}
+                disabled={!requestComplete || submitting}
+              >
+                {submitting ? "Sending request" : "Send request"}
               </Button>
               <p className="text-[10.5px] leading-snug text-fg-subtle">
                 Requests are reviewed within two working days. You will receive sign-in details by
@@ -497,6 +531,12 @@ export default function Login({ onLogin }: LoginProps) {
                   Thank you, {request.name.split(" ")[0] || "officer"}. The registry will review your
                   request and contact {request.email} with sign-in details.
                 </p>
+                {reference ? (
+                  <p className="mx-auto mt-3 inline-flex items-center gap-2 rounded-control bg-surface-hover px-3 py-1.5 text-[12px] text-fg-muted ring-1 ring-inset ring-line">
+                    Your reference
+                    <span className="tabular font-mono font-semibold text-fg">{reference}</span>
+                  </p>
+                ) : null}
               </div>
               <Button variant="secondary" fullWidth icon={ArrowLeft} onClick={() => switchMode("signin")}>
                 Back to sign in

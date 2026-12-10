@@ -114,6 +114,27 @@ CREATE TABLE IF NOT EXISTS audit_events (
 CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_events (at DESC);
 CREATE INDEX IF NOT EXISTS idx_dispatch_state ON dispatches (state);
 CREATE INDEX IF NOT EXISTS idx_custody_record ON custody (record_id);
+
+-- Access requests: officers ask the registry for an account; the registry
+-- approves, which issues the account and records it here.
+CREATE TABLE IF NOT EXISTS access_requests (
+    id           TEXT PRIMARY KEY,
+    reference    TEXT NOT NULL UNIQUE,
+    name         TEXT NOT NULL,
+    email        TEXT NOT NULL,
+    department   TEXT NOT NULL,
+    staff_number TEXT NOT NULL,
+    reason       TEXT NOT NULL DEFAULT '',
+    status       TEXT NOT NULL DEFAULT 'Pending'
+                 CHECK (status IN ('Pending', 'Approved', 'Declined')),
+    created_at   TEXT NOT NULL,
+    decided_at   TEXT,
+    decided_by   TEXT,
+    note         TEXT,
+    user_id      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_access_status ON access_requests (status, created_at DESC);
 """
 
 
@@ -152,9 +173,10 @@ def connection() -> Iterator[sqlite3.Connection]:
 ADDED_COLUMNS = [
     ("dispatches", "reply_text", "TEXT"),
     ("custody", "sealed", "INTEGER NOT NULL DEFAULT 0"),
+    ("access_requests", "user_id", "TEXT"),
 ]
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

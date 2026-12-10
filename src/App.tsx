@@ -3,12 +3,14 @@ import { Loader2 } from "lucide-react";
 import Shell from "./components/Shell";
 import { sectionsFor, defaultTabFor, SECTION_TITLES } from "./lib/navigation";
 import { auth, session } from "./lib/api";
+import { usePendingRequests } from "./lib/usePendingRequests";
 import type { Session, User } from "./lib/types";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import IntakeWorkspace from "./pages/IntakeWorkspace";
 import CustodyDesk from "./pages/CustodyDesk";
 import DocumentRepository from "./pages/DocumentRepository";
+import AccessRequests from "./pages/AccessRequests";
 import ManageRecords from "./pages/ManageRecords";
 import DepartmentInbox from "./pages/DepartmentInbox";
 import SystemLogs from "./pages/SystemLogs";
@@ -16,6 +18,7 @@ import SystemLogs from "./pages/SystemLogs";
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [tab, setTab] = useState("dashboard");
+  const [requestsVersion, setRequestsVersion] = useState(0);
   // Start hidden while a stored token is being checked.
   const [restoring, setRestoring] = useState(Boolean(session.get()));
 
@@ -52,6 +55,10 @@ export default function App() {
     setUser(result.user);
     setTab(defaultTabFor(result.user.role));
   };
+
+  // Pending access requests, shown as a badge on the rail. Bumped when the
+  // approvals screen records a decision.
+  const pendingRequests = usePendingRequests(user?.role === "registry", requestsVersion);
 
   const handleSignOut = async () => {
     try {
@@ -94,6 +101,8 @@ export default function App() {
         return <DocumentRepository readOnly={readOnly} />;
       case "manage":
         return <ManageRecords onNavigate={navigate} readOnly={readOnly} />;
+      case "requests":
+        return <AccessRequests onDecided={() => setRequestsVersion((n) => n + 1)} />;
       case "logs":
         return <SystemLogs user={user} />;
       case "dashboard":
@@ -105,7 +114,11 @@ export default function App() {
   return (
     <Shell
       user={user}
-      sections={sectionsFor(user.role)}
+      sections={sectionsFor(user.role).map((section) =>
+        section.key === "requests" && pendingRequests > 0
+          ? { ...section, badge: pendingRequests }
+          : section,
+      )}
       active={tab}
       onNavigate={navigate}
       onSignOut={handleSignOut}

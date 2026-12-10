@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from .config import get_settings
 from .db import init_db
-from .routers import audit, auth, dispatches, records, repository
+from .routers import access_requests, audit, auth, dispatches, records, repository
 from .seed import seed
 from .server import mount_frontend
 
@@ -50,6 +50,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(access_requests.router)
 app.include_router(records.router)
 app.include_router(dispatches.router)
 app.include_router(repository.router)
