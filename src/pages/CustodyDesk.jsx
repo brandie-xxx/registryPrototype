@@ -24,6 +24,7 @@ import { useResource } from "../lib/useResource";
 import { daysUntil, formatDate, formatDateTime } from "../data/registry";
 import { ErrorState, Loading, Spinner } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
+import PageFrame from "../components/PageFrame";
 import Badge, { StatusBadge } from "../components/Badge";
 import Button from "../components/Button";
 import { Card, CardBody, CardFooter, CardHeader } from "../components/Card";
@@ -61,21 +62,21 @@ function RecordBanner({ record }) {
     <Card
       className={cx(
         "overflow-hidden",
-        overdue ? "border-danger-500/35" : "border-ink-900/15",
+        overdue ? "border-danger-500/35" : "border-line-strong",
       )}
     >
       <div
         className={cx(
           "flex flex-wrap items-center justify-between gap-3 px-5 py-3.5",
-          overdue ? "bg-danger-50" : "bg-paper-raised border-b border-paper-line",
+          overdue ? "bg-danger-50" : "bg-surface-raised border-b border-line",
         )}
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <PackageOpen
-            className={cx("h-4 w-4 shrink-0", overdue ? "text-danger-600" : "text-ink-400")}
+            className={cx("h-4 w-4 shrink-0", overdue ? "text-danger-600" : "text-fg-subtle")}
             strokeWidth={1.9}
           />
-          <span className="tabular whitespace-nowrap font-mono text-[13px] font-medium text-ink-900">
+          <span className="tabular whitespace-nowrap font-mono text-[13px] font-medium text-fg">
             {record.id}
           </span>
           <StatusBadge status={record.status === "Overdue" ? "Overdue" : record.status} />
@@ -83,27 +84,27 @@ function RecordBanner({ record }) {
       </div>
 
       <CardBody className="pt-4">
-        <h2 className="font-serif text-[21px] font-semibold leading-snug text-ink-900">
+        <h2 className="font-serif text-[21px] font-semibold leading-snug text-fg">
           {record.title}
         </h2>
 
-        <dl className="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-paper-line bg-paper-line sm:grid-cols-3">
-          <div className="bg-white px-4 py-3">
-            <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+        <dl className="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3">
+          <div className="bg-surface px-4 py-3">
+            <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-fg-subtle">
               Class · category
             </dt>
-            <dd className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-ink-800">
+            <dd className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-fg">
               {record.classification} · {record.category}
             </dd>
           </div>
-          <div className="bg-white px-4 py-3">
-            <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+          <div className="bg-surface px-4 py-3">
+            <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-fg-subtle">
               {record.holder ? "Custody" : "Shelf"}
             </dt>
-            <dd className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-ink-800">
+            <dd className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-fg">
               {record.holder ? (
                 <>
-                  <Building2 className="h-3.5 w-3.5 shrink-0 text-ink-300" />
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-fg-subtle/80" />
                   <span className="truncate">{record.holder.entity}</span>
                 </>
               ) : (
@@ -114,21 +115,21 @@ function RecordBanner({ record }) {
               )}
             </dd>
           </div>
-          <div className="bg-white px-4 py-3">
-            <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+          <div className="bg-surface px-4 py-3">
+            <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-fg-subtle">
               {record.holder ? "Return due" : "Folios"}
             </dt>
             <dd
               className={cx(
                 "mt-1 flex items-center gap-1.5 text-[13px] font-medium",
-                overdue ? "text-danger-600" : "text-ink-800",
+                overdue ? "text-danger-600" : "text-fg",
               )}
             >
               {record.holder ? (
                 <>
                   <CalendarClock className="h-3.5 w-3.5 shrink-0" />
                   {formatDate(record.holder.dueAt)}
-                  <span className={cx("text-[11.5px] font-normal", overdue ? "text-danger-500" : "text-ink-400")}>
+                  <span className={cx("text-[11.5px] font-normal", overdue ? "text-danger-500" : "text-fg-subtle")}>
                     {overdue ? `· ${Math.abs(due)} days late` : "· on time"}
                   </span>
                 </>
@@ -140,16 +141,16 @@ function RecordBanner({ record }) {
         </dl>
 
         {record.holder ? (
-          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg bg-paper-raised px-4 py-2.5 text-[12px] text-ink-600 ring-1 ring-inset ring-paper-line">
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg bg-surface-raised px-4 py-2.5 text-[12px] text-fg-muted ring-1 ring-inset ring-line">
             <span>
-              <span className="text-ink-400">Held by </span>
-              <span className="font-medium text-ink-800">{record.holder.name}</span>
+              <span className="text-fg-subtle">Held by </span>
+              <span className="font-medium text-fg">{record.holder.name}</span>
             </span>
             <span>
-              <span className="text-ink-400">Issued </span>
-              <span className="font-medium text-ink-800">{formatDate(record.holder.issuedAt)}</span>
+              <span className="text-fg-subtle">Issued </span>
+              <span className="font-medium text-fg">{formatDate(record.holder.issuedAt)}</span>
             </span>
-            <span className="tabular font-mono text-[11.5px] text-ink-500">
+            <span className="tabular font-mono text-[11.5px] text-fg-muted">
               {record.holder.contact}
             </span>
           </div>
@@ -313,14 +314,14 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
 
   if (loading && !data) {
     return (
-      <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <PageFrame>
         <Loading rows={5} label="Opening the custody desk" />
-      </div>
+      </PageFrame>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <PageFrame>
       <ScreenHeader
         eyebrow="Records desk"
         title="Custody desk"
@@ -330,7 +331,7 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
             <Badge tone="neutral" size="sm">
               Counter 1 · open
             </Badge>
-            <span className="text-[11.5px] font-medium text-ink-500">
+            <span className="text-[11.5px] font-medium text-fg-muted">
               {files.filter((file) => file.holder).length} folders in custody ·{" "}
               {files.filter((file) => file.status === "Overdue").length} overdue
             </span>
@@ -373,7 +374,7 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
               className="flex-1"
             >
               <div className="relative">
-                <ScanLine className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" strokeWidth={1.9} />
+                <ScanLine className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle/80" strokeWidth={1.9} />
                 <TextInput
                   id="desk-query"
                   value={query}
@@ -397,7 +398,7 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
           </form>
 
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-fg-subtle">
               At the counter
             </span>
             {files.slice(0, 4).map((file) => (
@@ -408,15 +409,15 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
                 className={cx(
                   "tabular rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium transition",
                   activeId === file.id
-                    ? "border-ink-900 bg-ink-900 text-paper-raised"
-                    : "border-paper-line-strong bg-white text-ink-600 hover:border-ink-300 hover:text-ink-900",
+                    ? "border-ink-900 bg-fg text-paper-raised"
+                    : "border-line-strong bg-surface text-fg-muted hover:border-fg-subtle/50 hover:text-fg",
                 )}
               >
                 {file.id.slice(-4)}
                 <span
                   className={cx(
                     "ml-1.5 font-sans text-[10.5px] font-normal",
-                    activeId === file.id ? "text-paper-raised/70" : "text-ink-400",
+                    activeId === file.id ? "text-paper-raised/70" : "text-fg-subtle",
                   )}
                 >
                   {file.status}
@@ -434,10 +435,10 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
               <TriangleAlert className="h-4 w-4" strokeWidth={2} />
             </span>
             <div>
-              <p className="text-[13.5px] font-semibold text-ink-900">
+              <p className="text-[13.5px] font-semibold text-fg">
                 No folder matches “{query}”
               </p>
-              <p className="mt-0.5 text-[12.5px] text-ink-500">
+              <p className="mt-0.5 text-[12.5px] text-fg-muted">
                 Check the label on the jacket. If the ID is right and nothing appears,
                 the folder may not have been registered — send the officer to intake.
               </p>
@@ -452,8 +453,8 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
 
           {/* Actions ------------------------------------------------------ */}
           {readOnly ? (
-            <p className="rounded-lg border border-paper-line bg-white px-4 py-3 text-[12.5px] text-ink-500">
-              <span className="font-semibold text-ink-800">Oversight mode.</span> You can
+            <p className="rounded-lg border border-line bg-surface px-4 py-3 text-[12.5px] text-fg-muted">
+              <span className="font-semibold text-fg">Oversight mode.</span> You can
               inspect custody, but issuing and receiving stay with the registry desk.
             </p>
           ) : !mode && !receipt ? (
@@ -563,9 +564,9 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
                           }
                           className="mt-0.5 h-4 w-4 shrink-0 accent-forest-600"
                         />
-                        <span className="text-[13px] text-ink-700">
+                        <span className="text-[13px] text-fg-muted">
                           <span className="font-medium">Seal the jacket</span>
-                          <span className="mt-0.5 block text-[12px] text-ink-400">
+                          <span className="mt-0.5 block text-[12px] text-fg-subtle">
                             Required for restricted and confidential folders. The folio
                             count is signed on the slip.
                           </span>
@@ -623,7 +624,7 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
                             "flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-2.5 transition",
                             returnForm.condition === value
                               ? "border-forest-600/40 bg-forest-50/60"
-                              : "border-paper-line hover:border-ink-300",
+                              : "border-line hover:border-fg-subtle/50",
                           )}
                         >
                           <input
@@ -635,8 +636,8 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
                             className="mt-0.5 h-4 w-4 accent-forest-600"
                           />
                           <span>
-                            <span className="block text-[13px] font-medium text-ink-800">{value}</span>
-                            <span className="block text-[11.5px] text-ink-400">{detail}</span>
+                            <span className="block text-[13px] font-medium text-fg">{value}</span>
+                            <span className="block text-[11.5px] text-fg-subtle">{detail}</span>
                           </span>
                         </label>
                       ))}
@@ -711,23 +712,23 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
                     <CircleCheck className="h-4.5 w-4.5" strokeWidth={2.4} />
                   </span>
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-500">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-fg-muted">
                       {receipt.reference} · {formatDateTime(receipt.at)}
                     </p>
-                    <h2 className="font-serif text-[20px] font-semibold text-ink-900">
+                    <h2 className="font-serif text-[20px] font-semibold text-fg">
                       {receipt.kind === "issue" ? "Folder issued" : "Folder returned"}
                     </h2>
                   </div>
                 </div>
               </div>
               <CardBody>
-                <dl className="divide-y divide-paper-line rounded-lg border border-paper-line">
+                <dl className="divide-y divide-paper-line rounded-lg border border-line">
                   {receipt.lines.map(([label, value]) => (
                     <div key={label} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5">
-                      <dt className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink-400">
+                      <dt className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">
                         {label}
                       </dt>
-                      <dd className="text-[13px] font-medium text-ink-800">{value}</dd>
+                      <dd className="text-[13px] font-medium text-fg">{value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -786,7 +787,7 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
                       <button
                         type="button"
                         onClick={() => locate(file.id)}
-                        className="group flex w-full items-center gap-3 px-5 py-3.5 text-left transition hover:bg-paper-raised"
+                        className="group flex w-full items-center gap-3 px-5 py-3.5 text-left transition hover:bg-surface-raised"
                       >
                         <span
                           className={cx(
@@ -795,17 +796,17 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
                           )}
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="tabular block font-mono text-[12px] font-medium text-ink-900">
+                          <span className="tabular block font-mono text-[12px] font-medium text-fg">
                             {file.id}
                           </span>
-                          <span className="block truncate text-[12px] text-ink-400">
+                          <span className="block truncate text-[12px] text-fg-subtle">
                             {file.title} · {file.holder.entity}
                           </span>
                         </span>
                         <span
                           className={cx(
                             "shrink-0 text-right text-[11.5px] font-medium",
-                            due !== null && due < 0 ? "text-danger-600" : "text-ink-500",
+                            due !== null && due < 0 ? "text-danger-600" : "text-fg-muted",
                           )}
                         >
                           {due === null
@@ -832,14 +833,14 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
                       key={file.id}
                       type="button"
                       onClick={() => locate(file.id)}
-                      className="flex w-full items-start gap-2.5 rounded-md border border-transparent px-2 py-1.5 text-left hover:border-paper-line hover:bg-paper-raised"
+                      className="flex w-full items-start gap-2.5 rounded-md border border-transparent px-2 py-1.5 text-left hover:border-line hover:bg-surface-raised"
                     >
                       <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-forest-600" />
                       <span className="min-w-0">
-                        <span className="tabular block font-mono text-[11.5px] font-medium text-ink-800">
+                        <span className="tabular block font-mono text-[11.5px] font-medium text-fg">
                           {file.id}
                         </span>
-                        <span className="block truncate text-[11.5px] text-ink-400">{file.shelf}</span>
+                        <span className="block truncate text-[11.5px] text-fg-subtle">{file.shelf}</span>
                       </span>
                     </button>
                   ))}
@@ -856,7 +857,7 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
               </CardBody>
             </Card>
 
-            <div className="flex items-start gap-2.5 rounded-lg border border-paper-line bg-white px-3.5 py-3 text-[12px] leading-relaxed text-ink-500">
+            <div className="flex items-start gap-2.5 rounded-lg border border-line bg-surface px-3.5 py-3 text-[12px] leading-relaxed text-fg-muted">
               <ShieldCheck className="mt-px h-4 w-4 shrink-0 text-forest-600" strokeWidth={2} />
               <p>
                 Every issue and return is entered in the ledger with the operator, the
@@ -867,6 +868,6 @@ export default function CustodyDesk({ onNavigate, readOnly }) {
           </aside>
         </div>
       ) : null}
-    </div>
+    </PageFrame>
   );
 }

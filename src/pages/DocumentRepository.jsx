@@ -18,6 +18,9 @@ import { useResource } from "../lib/useResource";
 import { formatDate } from "../data/registry";
 import { ErrorState, Loading, Spinner } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
+import PageFrame from "../components/PageFrame";
+import PageToolbar from "../components/PageToolbar";
+import RowDensity from "../components/RowDensity";
 import Button from "../components/Button";
 import { Card, CardFooter, CardHeader } from "../components/Card";
 import { FilterChip, Menu, MenuItem } from "../components/Controls";
@@ -184,25 +187,25 @@ export default function DocumentRepository({ readOnly }) {
 
   if (planRes.loading && !planRes.data) {
     return (
-      <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <PageFrame>
         <Loading rows={5} label="Loading the file plan" />
-      </div>
+      </PageFrame>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <PageFrame>
       <ScreenHeader
         eyebrow="Records desk"
         title="Document repository"
         description="The digital mirror of the physical file plan. Every folder here maps to a shelf in the vaults."
         meta={
           <>
-            <span className="tabular text-[11.5px] font-medium text-ink-500">
+            <span className="tabular text-[11.5px] font-medium text-fg-muted">
               {Object.keys(tree).length} categories
             </span>
-            <span className="text-ink-300">·</span>
-            <span className="tabular text-[11.5px] font-medium text-ink-500">
+            <span className="text-fg-subtle/80">·</span>
+            <span className="tabular text-[11.5px] font-medium text-fg-muted">
               {totalDocuments} digital documents
             </span>
           </>
@@ -232,7 +235,53 @@ export default function DocumentRepository({ readOnly }) {
         </p>
       ) : null}
 
-      <div className="mt-7 grid grid-cols-1 gap-5 lg:grid-cols-[268px_minmax(0,1fr)]">
+      <PageToolbar
+        left={
+          <>
+            <FolderOpen className="h-4 w-4 text-forest-600" strokeWidth={1.9} />
+            <span className="min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-fg-subtle">
+                {current?.category}
+              </span>
+              <span className="block truncate text-[13px] font-semibold text-fg">
+                {current?.folder}
+              </span>
+            </span>
+            <span className="tabular ml-1 hidden rounded-full bg-surface-hover px-2 py-0.5 text-[11px] text-fg-muted sm:inline">
+              {visible.length} of {files.length}
+            </span>
+          </>
+        }
+        right={
+          <>
+            <SearchInput
+              className="w-full sm:w-56"
+              placeholder={`Search in ${current?.folder}`}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label="Search documents"
+            />
+            <div className="flex items-center gap-1">
+              {[
+                { value: "all", label: "All" },
+                { value: "PDF", label: "PDF" },
+                { value: "XLSX", label: "Sheets" },
+              ].map((option) => (
+                <FilterChip
+                  key={option.value}
+                  active={typeFilter === option.value}
+                  onClick={() => setTypeFilter(option.value)}
+                >
+                  {option.label}
+                </FilterChip>
+              ))}
+            </div>
+            <RowDensity />
+          </>
+        }
+      />
+
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[248px_minmax(0,1fr)]">
         {/* File plan ---------------------------------------------------- */}
         <aside>
           <Card className="overflow-hidden lg:sticky lg:top-20">
@@ -251,20 +300,20 @@ export default function DocumentRepository({ readOnly }) {
                       type="button"
                       onClick={() => toggleCategory(category)}
                       aria-expanded={open}
-                      className="group flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[12.5px] font-semibold text-ink-800 transition hover:bg-paper-raised"
+                      className="group flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[12.5px] font-semibold text-fg transition hover:bg-surface-raised"
                     >
                       {open ? (
-                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-400" />
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
                       ) : (
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-400" />
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
                       )}
                       <span className="truncate">{category}</span>
-                      <span className="tabular ml-auto text-[10.5px] font-medium text-ink-300">
+                      <span className="tabular ml-auto text-[10.5px] font-medium text-fg-subtle/80">
                         {Object.keys(tree[category]).length} folders
                       </span>
                     </button>
                     {open ? (
-                      <ul className="ml-[15px] mt-0.5 space-y-0.5 border-l border-paper-line pl-2">
+                      <ul className="ml-[15px] mt-0.5 space-y-0.5 border-l border-line pl-2">
                         {Object.keys(tree[category]).map((folder) => {
                           const isActive =
                             current?.category === category && current?.folder === folder;
@@ -277,17 +326,17 @@ export default function DocumentRepository({ readOnly }) {
                                 className={cx(
                                   "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition",
                                   isActive
-                                    ? "bg-ink-900/[0.05] font-semibold text-ink-900"
-                                    : "text-ink-600 hover:bg-paper-raised hover:text-ink-900",
+                                    ? "bg-surface-hover font-semibold text-fg"
+                                    : "text-fg-muted hover:bg-surface-raised hover:text-fg",
                                 )}
                               >
                                 {isActive ? (
                                   <FolderOpen className="h-3.5 w-3.5 shrink-0 text-forest-600" strokeWidth={1.9} />
                                 ) : (
-                                  <Folder className="h-3.5 w-3.5 shrink-0 text-ink-300" strokeWidth={1.9} />
+                                  <Folder className="h-3.5 w-3.5 shrink-0 text-fg-subtle/80" strokeWidth={1.9} />
                                 )}
                                 <span className="truncate">{folder}</span>
-                                <span className="tabular ml-auto text-[10.5px] text-ink-300">
+                                <span className="tabular ml-auto text-[10.5px] text-fg-subtle/80">
                                   {tree[category][folder]}
                                 </span>
                               </button>
@@ -313,47 +362,6 @@ export default function DocumentRepository({ readOnly }) {
         {/* Document list ------------------------------------------------ */}
         <section className="min-w-0 space-y-5">
           <Card className="overflow-hidden">
-            <div className="flex flex-col gap-3 border-b border-paper-line px-5 py-4 md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0">
-                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
-                  <button type="button" className="hover:text-ink-700">
-                    Repository
-                  </button>
-                  <ChevronRight className="h-3 w-3" />
-                  <span>{current?.category}</span>
-                </nav>
-                <h2 className="mt-1 flex items-center gap-2 font-serif text-[19px] font-semibold text-ink-900">
-                  <FolderOpen className="h-4.5 w-4.5 text-forest-600" strokeWidth={1.8} />
-                  {current?.folder}
-                </h2>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <SearchInput
-                  className="w-full sm:w-60"
-                  placeholder={`Search in ${current?.folder}`}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  aria-label="Search documents"
-                />
-                <div className="flex items-center gap-1.5">
-                  {[
-                    { value: "all", label: "All" },
-                    { value: "PDF", label: "PDF" },
-                    { value: "XLSX", label: "Sheets" },
-                  ].map((option) => (
-                    <FilterChip
-                      key={option.value}
-                      active={typeFilter === option.value}
-                      onClick={() => setTypeFilter(option.value)}
-                    >
-                      {option.label}
-                    </FilterChip>
-                  ))}
-                </div>
-              </div>
-            </div>
-
             <DataTable
               caption={`Documents in ${current?.folder}`}
               rows={visible}
@@ -366,8 +374,8 @@ export default function DocumentRepository({ readOnly }) {
                     <div className="flex items-center gap-3">
                       <FileIcon type={row.type} />
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-ink-900">{row.title}</p>
-                        <p className="tabular mt-0.5 font-mono text-[11px] text-ink-400">
+                        <p className="truncate font-medium text-fg">{row.title}</p>
+                        <p className="tabular mt-0.5 font-mono text-[11px] text-fg-subtle">
                           {row.id} · {row.type}
                         </p>
                       </div>
@@ -379,14 +387,14 @@ export default function DocumentRepository({ readOnly }) {
                   header: "Originating office",
                   className: "hidden md:table-cell",
                   render: (row) => (
-                    <span className="text-[12.5px] text-ink-600">{row.owner}</span>
+                    <span className="text-[12.5px] text-fg-muted">{row.owner}</span>
                   ),
                 },
                 {
                   key: "date",
                   header: "Filed",
                   render: (row) => (
-                    <span className="tabular whitespace-nowrap text-[12.5px] text-ink-600">
+                    <span className="tabular whitespace-nowrap text-[12.5px] text-fg-muted">
                       {formatDate(row.date)}
                     </span>
                   ),
@@ -396,7 +404,7 @@ export default function DocumentRepository({ readOnly }) {
                   align: "right",
                   header: "Size",
                   render: (row) => (
-                    <span className="tabular whitespace-nowrap text-[12px] text-ink-400">
+                    <span className="tabular whitespace-nowrap text-[12px] text-fg-subtle">
                       {row.size}
                     </span>
                   ),
@@ -420,7 +428,7 @@ export default function DocumentRepository({ readOnly }) {
                       </Button>
                       <Menu
                         trigger={
-                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-ink-400 transition hover:bg-ink-900/[0.05] hover:text-ink-800">
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-fg-subtle transition hover:bg-surface-hover hover:text-fg">
                             <Ellipsis className="h-4 w-4" />
                           </span>
                         }
@@ -436,11 +444,11 @@ export default function DocumentRepository({ readOnly }) {
               ]}
               empty={
                 <div className="mx-auto max-w-xs">
-                  <FolderOpen className="mx-auto h-7 w-7 text-ink-200" strokeWidth={1.6} />
-                  <p className="mt-2 text-[13px] font-semibold text-ink-700">
+                  <FolderOpen className="mx-auto h-7 w-7 text-fg-subtle/60" strokeWidth={1.6} />
+                  <p className="mt-2 text-[13px] font-semibold text-fg-muted">
                     {files.length === 0 ? "This folder is empty" : "No documents match"}
                   </p>
-                  <p className="mt-1 text-[12px] text-ink-400">
+                  <p className="mt-1 text-[12px] text-fg-subtle">
                     {files.length === 0
                       ? "Upload a scanned document or move one here from another folder."
                       : "Try a different search term or clear the type filter."}
@@ -449,10 +457,10 @@ export default function DocumentRepository({ readOnly }) {
               }
             />
             <CardFooter>
-              <p className="tabular text-[11.5px] text-ink-400">
+              <p className="tabular text-[11.5px] text-fg-subtle">
                 {visible.length} of {files.length} documents
               </p>
-              <p className="text-[11.5px] text-ink-400">
+              <p className="text-[11.5px] text-fg-subtle">
                 Retention: permanent · Advisory from National Archives
               </p>
             </CardFooter>
@@ -476,14 +484,14 @@ export default function DocumentRepository({ readOnly }) {
                   onClick={() =>
                     setActive({ category: current?.category, folder })
                   }
-                  className="group rounded-card border border-paper-line bg-white p-4 text-left shadow-card transition hover:border-ink-300 hover:shadow-raised"
+                  className="group rounded-card border border-line bg-surface p-4 text-left shadow-card transition hover:border-fg-subtle/50 hover:shadow-raised"
                 >
                   <div className="flex items-center justify-between">
                     <Folder className="h-4.5 w-4.5 text-gold-500" strokeWidth={1.8} />
-                    <ChevronRight className="h-4 w-4 text-ink-200 transition group-hover:translate-x-0.5 group-hover:text-ink-500" />
+                    <ChevronRight className="h-4 w-4 text-fg-subtle/60 transition group-hover:translate-x-0.5 group-hover:text-fg-muted" />
                   </div>
-                  <p className="mt-3 text-[13px] font-semibold text-ink-900">{folder}</p>
-                  <p className="mt-0.5 text-[11.5px] text-ink-400">
+                  <p className="mt-3 text-[13px] font-semibold text-fg">{folder}</p>
+                  <p className="mt-0.5 text-[11.5px] text-fg-subtle">
                     {tree[current?.category][folder]}{" "}
                     {tree[current?.category][folder] === 1 ? "document" : "documents"} ·{" "}
                     {current?.category}
@@ -556,12 +564,12 @@ export default function DocumentRepository({ readOnly }) {
           }
         >
           <form onSubmit={submitUpload} className="space-y-4">
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-paper-line-strong bg-paper-raised px-4 py-8 text-center transition hover:border-forest-500/50 hover:bg-forest-50/40">
-              <Upload className="h-6 w-6 text-ink-300" strokeWidth={1.6} />
-              <span className="mt-2 text-[13px] font-semibold text-ink-800">
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-line-strong bg-surface-raised px-4 py-8 text-center transition hover:border-forest-500/50 hover:bg-forest-50/40">
+              <Upload className="h-6 w-6 text-fg-subtle/80" strokeWidth={1.6} />
+              <span className="mt-2 text-[13px] font-semibold text-fg">
                 {file ? file.name : "Choose a file, or catalogue it without one"}
               </span>
-              <span className="text-[11.5px] text-ink-400">
+              <span className="text-[11.5px] text-fg-subtle">
                 PDF, DOCX or XLSX · up to 25 MB
               </span>
               <input
@@ -589,6 +597,6 @@ export default function DocumentRepository({ readOnly }) {
           </form>
         </Modal>
       ) : null}
-    </div>
+    </PageFrame>
   );
 }

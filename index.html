@@ -2,34 +2,14 @@
 <html lang="en-ZW">
   <head>
     <meta charset="UTF-8" />
-    <!-- App icon: the Zimbabwe coat of arms on an ink disc -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="alternate icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/coatOfArms.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111824" />
+    <meta name="theme-color" content="#1b2430" />
     <meta
       name="description"
       content="MICT-EDMS — the electronic document and records management system of the Ministry of ICT, Postal and Courier Services."
     />
     <title>MICT-EDMS · Electronic Document & Records Management</title>
-    <script>
-      // Apply the saved theme before first paint so there is no flash.
-      (function () {
-        try {
-          var saved = localStorage.getItem("mict-edms.theme") || "system";
-          var dark =
-            saved === "dark" ||
-            (saved === "system" &&
-              window.matchMedia("(prefers-color-scheme: dark)").matches);
-          document.documentElement.classList.toggle("dark", dark);
-          document.documentElement.style.colorScheme = dark ? "dark" : "light";
-        } catch (error) {
-          /* storage unavailable: fall back to the light theme */
-        }
-      })();
-    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

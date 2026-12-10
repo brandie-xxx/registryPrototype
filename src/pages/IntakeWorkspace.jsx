@@ -23,6 +23,7 @@ import { useResource } from "../lib/useResource";
 import { formatDateTime } from "../data/registry";
 import { Spinner } from "../components/States";
 import { ScreenHeader } from "../components/CoatOfArms";
+import PageFrame from "../components/PageFrame";
 import Button from "../components/Button";
 import { Card, CardBody, CardFooter, CardHeader } from "../components/Card";
 import FormSection from "../components/FormSection";
@@ -54,7 +55,7 @@ function Stepper({ current }) {
             <span
               className={cx(
                 "flex items-center gap-2 text-[12px] font-semibold",
-                active ? "text-ink-900" : done ? "text-forest-700" : "text-ink-400",
+                active ? "text-fg" : done ? "text-forest-700" : "text-fg-subtle",
               )}
               aria-current={active ? "step" : undefined}
             >
@@ -62,10 +63,10 @@ function Stepper({ current }) {
                 className={cx(
                   "tabular flex h-5.5 w-5.5 items-center justify-center rounded-full text-[10.5px] ring-1 ring-inset",
                   active
-                    ? "bg-ink-900 text-white ring-ink-900"
+                    ? "bg-fg text-white ring-fg"
                     : done
                       ? "bg-forest-50 text-forest-700 ring-forest-600/25"
-                      : "bg-white text-ink-400 ring-paper-line-strong",
+                      : "bg-surface text-fg-subtle ring-line-strong",
                 )}
               >
                 {done ? <Check className="h-3 w-3" strokeWidth={3} /> : i + 1}
@@ -73,7 +74,7 @@ function Stepper({ current }) {
               {stage.label}
             </span>
             {i < STAGES.length - 1 ? (
-              <ChevronRight className="mx-2 h-3.5 w-3.5 text-ink-300" aria-hidden="true" />
+              <ChevronRight className="mx-2 h-3.5 w-3.5 text-fg-subtle/80" aria-hidden="true" />
             ) : null}
           </li>
         );
@@ -175,7 +176,7 @@ export default function IntakeWorkspace({ onNavigate }) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <PageFrame>
       <ScreenHeader
         eyebrow="Records desk"
         title="Intake & routing"
@@ -211,18 +212,18 @@ export default function IntakeWorkspace({ onNavigate }) {
                 <button
                   type="button"
                   onClick={() => setStage("routing")}
-                  className="group flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-paper-line-strong bg-paper-raised px-6 py-12 text-center transition hover:border-forest-500/50 hover:bg-forest-50/40"
+                  className="group flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong bg-surface-raised px-6 py-12 text-center transition hover:border-forest-500/50 hover:bg-forest-50/40"
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-ink-500 ring-1 ring-inset ring-paper-line-strong transition group-hover:text-forest-700 group-hover:ring-forest-600/25">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface text-fg-muted ring-1 ring-inset ring-line-strong transition group-hover:text-forest-700 group-hover:ring-forest-600/25">
                     <ScanLine className="h-5 w-5" strokeWidth={1.7} />
                   </span>
-                  <span className="mt-1 text-[14px] font-semibold text-ink-900">
+                  <span className="mt-1 text-[14px] font-semibold text-fg">
                     Start a scan, or choose a file
                   </span>
-                  <span className="text-[12px] text-ink-400">
+                  <span className="text-[12px] text-fg-subtle">
                     PDF, TIFF or JPEG · up to 50 MB per file
                   </span>
-                  <span className="mt-3 rounded-control border border-paper-line-strong bg-white px-3 py-1.5 text-[12px] font-semibold text-ink-700 shadow-card">
+                  <span className="mt-3 rounded-control border border-line-strong bg-surface px-3 py-1.5 text-[12px] font-semibold text-fg-muted shadow-card">
                     Open the scanner
                   </span>
                 </button>
@@ -245,7 +246,7 @@ export default function IntakeWorkspace({ onNavigate }) {
                 title="Classify the record"
                 description="These details become the catalogue entry in the file plan."
                 actions={
-                  <span className="inline-flex items-center gap-1.5 rounded-control bg-paper-raised px-2.5 py-1 text-[11.5px] font-semibold text-ink-600 ring-1 ring-inset ring-paper-line">
+                  <span className="inline-flex items-center gap-1.5 rounded-control bg-surface-hover px-2.5 py-1 text-[11.5px] font-semibold text-fg-muted ring-1 ring-inset ring-line">
                     <span className="h-1.5 w-1.5 rounded-full bg-forest-500" />
                     {form.pages ? `${form.pages} folios captured` : "Capture ready"}
                   </span>
@@ -349,7 +350,7 @@ export default function IntakeWorkspace({ onNavigate }) {
                         ["step2", "2", "Then forward to (optional)", false],
                       ].map(([key, number, label, required]) => (
                         <div key={key} className="flex items-center gap-2.5">
-                          <span className="tabular flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink-900/[0.05] text-[11.5px] font-semibold text-ink-600">
+                          <span className="tabular flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-hover text-[11.5px] font-semibold text-fg-muted">
                             {number}
                           </span>
                           <Field label={label} htmlFor={`intake-${key}`} required={required} className="flex-1">
@@ -376,7 +377,7 @@ export default function IntakeWorkspace({ onNavigate }) {
                           </Field>
                         </div>
                       ))}
-                      <p className="text-[11.5px] text-ink-400">
+                      <p className="text-[11.5px] text-fg-subtle">
                         Adding a second step turns this dispatch into an approval chain.
                       </p>
                     </div>
@@ -396,8 +397,8 @@ export default function IntakeWorkspace({ onNavigate }) {
                               className={cx(
                                 "rounded-control border px-3 py-1.5 text-[12.5px] font-semibold transition",
                                 form.priority === value
-                                  ? "border-ink-900 bg-ink-900 text-white"
-                                  : "border-paper-line-strong bg-white text-ink-600 hover:border-ink-300",
+                                  ? "border-ink-900 bg-fg text-white"
+                                  : "border-line-strong bg-surface text-fg-muted hover:border-fg-subtle/50",
                               )}
                             >
                               {label}
@@ -455,7 +456,7 @@ export default function IntakeWorkspace({ onNavigate }) {
                 description="This is the last moment to change the entry before it is entered in the ledger."
               />
               <CardBody className="space-y-5">
-                <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-paper-line bg-paper-line sm:grid-cols-2">
+                <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2">
                   {[
                     ["Document", form.title || "—"],
                     ["Category", form.category],
@@ -466,11 +467,11 @@ export default function IntakeWorkspace({ onNavigate }) {
                     ["Shelf on return", form.shelf],
                     ["Correspondent", form.correspondent || "—"],
                   ].map(([label, value]) => (
-                    <div key={label} className="bg-white px-4 py-3">
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+                    <div key={label} className="bg-surface px-4 py-3">
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-fg-subtle">
                         {label}
                       </dt>
-                      <dd className="mt-1 text-[13px] font-medium text-ink-800">{value}</dd>
+                      <dd className="mt-1 text-[13px] font-medium text-fg">{value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -509,21 +510,21 @@ export default function IntakeWorkspace({ onNavigate }) {
                 <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-700">
                   Entered in the ledger
                 </p>
-                <h2 className="mt-1 font-serif text-[22px] font-semibold text-ink-900">
+                <h2 className="mt-1 font-serif text-[22px] font-semibold text-fg">
                   {form.title}
                 </h2>
-                <p className="mt-1 text-[13px] text-ink-500">
+                <p className="mt-1 text-[13px] text-fg-muted">
                   Dispatched {formatDateTime(registered.at.toISOString())} · despatch{" "}
                   <span className="tabular font-mono text-[12px]">{registered.dispatchId}</span>
                 </p>
               </div>
               <CardBody>
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-paper-line bg-paper-raised px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-raised px-4 py-3">
                   <div>
-                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-fg-subtle">
                       Tracking ID
                     </p>
-                    <p className="tabular mt-0.5 font-mono text-[15px] font-medium text-ink-900">
+                    <p className="tabular mt-0.5 font-mono text-[15px] font-medium text-fg">
                       {registered.trackingId}
                     </p>
                   </div>
@@ -573,14 +574,14 @@ export default function IntakeWorkspace({ onNavigate }) {
                 {(recent ?? []).slice(0, 3).map((record) => (
                   <div
                     key={record.id}
-                    className="flex items-start gap-2.5 rounded-md border border-transparent px-2 py-1.5 hover:border-paper-line hover:bg-paper-raised"
+                    className="flex items-start gap-2.5 rounded-md border border-transparent px-2 py-1.5 hover:border-line hover:bg-surface-raised"
                   >
-                    <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-300" />
+                    <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle/80" />
                     <div className="min-w-0">
-                      <p className="tabular truncate text-[12px] font-semibold text-ink-800">
+                      <p className="tabular truncate text-[12px] font-semibold text-fg">
                         {record.id}
                       </p>
-                      <p className="truncate text-[11.5px] text-ink-400">{record.title}</p>
+                      <p className="truncate text-[11.5px] text-fg-subtle">{record.title}</p>
                     </div>
                   </div>
                 ))}
@@ -590,19 +591,19 @@ export default function IntakeWorkspace({ onNavigate }) {
 
           <Card className="overflow-hidden">
             <CardHeader title="Standing rules" icon={History} />
-            <CardBody className="space-y-3.5 pt-4 text-[12px] leading-relaxed text-ink-500">
+            <CardBody className="space-y-3.5 pt-4 text-[12px] leading-relaxed text-fg-muted">
               <p>
-                <span className="font-semibold text-ink-800">File plan first.</span> A
+                <span className="font-semibold text-fg">File plan first.</span> A
                 record must carry a category, a shelf and an owner before it can be
                 routed.
               </p>
               <p>
-                <span className="font-semibold text-ink-800">One folder, one holder.</span>{" "}
+                <span className="font-semibold text-fg">One folder, one holder.</span>{" "}
                 If the issuing office holds the physical folder, issue it to them rather
                 than registering a duplicate.
               </p>
               <p>
-                <span className="font-semibold text-ink-800">Seal confidential files.</span>{" "}
+                <span className="font-semibold text-fg">Seal confidential files.</span>{" "}
                 Confidential records leave the vault in a sealed jacket with a folio
                 count on the slip.
               </p>
@@ -618,6 +619,6 @@ export default function IntakeWorkspace({ onNavigate }) {
           </div>
         </aside>
       </div>
-    </div>
+    </PageFrame>
   );
 }

@@ -4,6 +4,11 @@
    first paint (see index.html) so there is no flash of the wrong palette. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Utilities must be able to override our base defaults (e.g. border-transparent
+   on a button). With the default Tailwind order the base `*` rule would win. */
+@layer base, components, utilities;
+@layer theme, base, components, utilities;
+
 /* ---------------------------------------------------------------------------
    MICT EDMS design tokens
 
@@ -148,6 +153,24 @@
     0 6px 16px -6px rgba(27, 36, 48, 0.14);
   --edms-shadow-overlay: 0 24px 60px -20px rgba(17, 24, 36, 0.45),
     0 8px 24px -12px rgba(17, 24, 36, 0.3);
+  /* The contract of @theme inline: these names must exist at :root as real
+     custom properties, otherwise every bg-surface-* / text-fg-* utility
+     resolves to an invalid value and silently paints nothing. */
+  --color-surface: var(--edms-surface);
+  --color-surface-raised: var(--edms-surface-raised);
+  --color-surface-sunken: var(--edms-surface-sunken);
+  --color-surface-hover: var(--edms-surface-hover);
+  --color-line: var(--edms-line);
+  --color-line-strong: var(--edms-line-strong);
+  --color-fg: var(--edms-fg);
+  --color-fg-muted: var(--edms-fg-muted);
+  --color-fg-subtle: var(--edms-fg-subtle);
+  --color-fg-inverse: var(--edms-fg-inverse);
+  --color-accent: var(--edms-accent);
+  --color-accent-fg: var(--edms-accent-fg);
+  --color-chrome: var(--edms-chrome);
+  --color-chrome-fg: var(--edms-chrome-fg);
+  --color-chrome-line: var(--edms-chrome-line);
   color-scheme: light;
 }
 
@@ -341,6 +364,21 @@
       transparent 0
     );
     background-size: 22px 22px;
+    background-repeat: repeat;
+    background-position: 0 0;
+  }
+
+  /* Diagonal hatching for "classified" stamps and empty states */
+  .texture-hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      color-mix(in oklab, var(--color-fg) 6%, transparent) 0,
+      color-mix(in oklab, var(--color-fg) 6%, transparent) 1px,
+      transparent 1px,
+      transparent 8px
+    );
+    background-repeat: repeat;
+    background-size: 100% 100%;
   }
 
   .texture-hatch {
@@ -356,6 +394,90 @@
   .focus-ring:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+
+  /* Tables follow the page's row-density choice (RowDensity control). */
+  .zoomable-table {
+    --row-y: 10px;
+  }
+  .page-frame[data-density="dense"] .zoomable-table {
+    --row-y: 5px;
+  }
+  .page-frame[data-density="roomy"] .zoomable-table {
+    --row-y: 16px;
+  }
+  .zoomable-table td {
+    padding-top: var(--row-y);
+    padding-bottom: var(--row-y);
+  }
+
+  /* ------------------------------------------------------------ motion icons
+     The Lucide "a-bell" pattern: the icon's own shapes carry named classes
+     (.e1, .e2), the parent gets .is-active on hover/focus/tap, and each keyframe
+     sequence is staggered so secondary parts lag behind the primary shape. */
+  .lc-motion .lc-ink * {
+    transform-box: view-box;
+  }
+
+  /* bell — body swings, clapper follows a beat later */
+  .lc-motion.is-active .lc-ink[data-motion="bell"] :where(path, circle, line):nth-of-type(2) {
+    transform-origin: 12px 2px;
+    animation: lc-bell-body 1.8s ease-in-out infinite;
+  }
+  .lc-motion.is-active .lc-ink[data-motion="bell"] :where(path, circle, line):nth-of-type(1) {
+    transform-origin: 12px 2px;
+    animation: lc-bell-clapper 1.8s ease-in-out infinite;
+  }
+
+  /* scan — a bar sweeps the frame */
+  .lc-motion.is-active .lc-ink[data-motion="scan"] :where(path, line):nth-of-type(3) {
+    transform-origin: center;
+    animation: lc-sweep 1.6s ease-in-out infinite;
+  }
+
+  /* mail — flap lifts open, then settles */
+  .lc-motion.is-active .lc-ink[data-motion="mail"] :where(path, polyline):first-of-type {
+    transform-origin: 12px 6px;
+    animation: lc-mail-open 1.5s ease-in-out infinite;
+  }
+
+  /* folder — the tab lifts a little */
+  .lc-motion.is-active .lc-ink[data-motion="folder"] :where(path):first-of-type {
+    transform-origin: 8px 6px;
+    animation: lc-folder-open 1.5s ease-in-out infinite;
+  }
+
+  /* shield — a firm nod */
+  .lc-motion.is-active .lc-ink[data-motion="shield"] :where(path) {
+    transform-origin: 12px 2px;
+    animation: lc-shield-pop 1.3s ease-in-out infinite;
+  }
+
+  /* check — the tick draws itself */
+  .lc-motion.is-active .lc-ink[data-motion="check"] :where(path):last-of-type {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: lc-check-draw 1.4s ease-in-out infinite;
+  }
+
+  /* stamp — presses down */
+  .lc-motion.is-active .lc-ink[data-motion="stamp"] :where(path) {
+    transform-origin: center;
+    animation: lc-stamp-press 1.5s ease-in-out infinite;
+  }
+
+  /* people — a small nudge */
+  /* people — the smaller figure nudges toward the user */
+  .lc-motion.is-active .lc-ink[data-motion="people"] :where(path, circle):first-of-type {
+    transform-origin: 12px 12px;
+    animation: lc-people-nudge 1.7s ease-in-out infinite;
+  }
+
+  .lc-motion.is-active .lc-ink[data-motion="arrow"] {
+    animation: lc-arrow-slide 1.1s ease-in-out infinite;
+  }
+  .lc-motion.is-active .lc-ink[data-motion="chevron"] {
+    animation: lc-chevron-step 1s ease-in-out infinite;
   }
 
   .reveal {
@@ -410,6 +532,184 @@
     opacity: 0;
   }
   to {
+    opacity: 1;
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-2px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+/* ------------------------------------------------------------- icon motion
+   Each sequence starts from rest so rapid hover/focus is never jarring. */
+@keyframes lc-bell-body {
+  0% {
+    transform: rotate(0);
+  }
+  8% {
+    transform: rotate(14deg);
+  }
+  20% {
+    transform: rotate(-12deg);
+  }
+  32% {
+    transform: rotate(9deg);
+  }
+  44% {
+    transform: rotate(-6deg);
+  }
+  56% {
+    transform: rotate(3deg);
+  }
+  66%,
+  100% {
+    transform: rotate(0);
+  }
+}
+
+@keyframes lc-bell-clapper {
+  0%,
+  4% {
+    transform: rotate(0);
+  }
+  14% {
+    transform: rotate(20deg);
+  }
+  26% {
+    transform: rotate(-16deg);
+  }
+  38% {
+    transform: rotate(12deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+  62% {
+    transform: rotate(3deg);
+  }
+  72%,
+  100% {
+    transform: rotate(0);
+  }
+}
+
+@keyframes lc-sweep {
+  0%,
+  100% {
+    transform: translateY(-5px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(5px);
+    opacity: 1;
+  }
+}
+
+@keyframes lc-mail-open {
+  0%,
+  100% {
+    transform: rotateX(0);
+  }
+  40% {
+    transform: rotateX(-38deg);
+  }
+  60% {
+    transform: rotateX(-38deg);
+  }
+}
+
+@keyframes lc-folder-open {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  45% {
+    transform: rotate(-11deg);
+  }
+}
+
+@keyframes lc-shield-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.1);
+  }
+  60% {
+    transform: scale(0.97);
+  }
+}
+
+@keyframes lc-check-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  45%,
+  75% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes lc-stamp-press {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(2px) scale(0.94);
+  }
+  60% {
+    transform: translateY(0) scale(1.03);
+  }
+}
+
+@keyframes lc-people-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  40% {
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes lc-arrow-slide {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(2.5px);
+  }
+}
+
+@keyframes lc-chevron-step {
+  0%,
+  100% {
+    transform: translateX(0);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translateX(2px);
     opacity: 1;
   }
 }

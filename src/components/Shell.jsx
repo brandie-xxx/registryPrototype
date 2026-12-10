@@ -16,7 +16,7 @@ import { CoatOfArms } from "./CoatOfArms";
 import Avatar from "./Avatar";
 import { Menu, MenuItem } from "./Controls";
 import Button from "./Button";
-import { ThemeToggle } from "./ThemeToggle";
+import ThemeToggle from "./ThemeToggle";
 
 const ROLE_LABEL = {
   registry: "Registry administration",

@@ -27,6 +27,7 @@ import {
   initialsOf,
 } from "../data/registry";
 import { ErrorState, Loading } from "../components/States";
+import PageFrame from "../components/PageFrame";
 import Avatar from "../components/Avatar";
 import Badge, { StatusBadge } from "../components/Badge";
 import Button from "../components/Button";
@@ -46,14 +47,14 @@ import DataTable from "../components/DataTable";
 function Metric({ label, value, delta, tone, note, icon: Icon }) {
   const tones = {
     forest: "text-forest-700 bg-forest-50 ring-forest-600/15",
-    ink: "text-ink-700 bg-ink-900/[0.05] ring-ink-900/10",
+    ink: "text-fg-muted bg-surface-hover ring-line",
     warn: "text-warn-700 bg-warn-50 ring-warn-500/20",
     danger: "text-danger-700 bg-danger-50 ring-danger-500/20",
   };
   return (
     <div className="group relative flex h-full flex-col justify-between gap-4 px-5 py-4">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+        <p className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-fg-subtle">
           {label}
         </p>
         {Icon ? (
@@ -68,10 +69,10 @@ function Metric({ label, value, delta, tone, note, icon: Icon }) {
         ) : null}
       </div>
       <div>
-        <p className="tabular text-[28px] font-semibold leading-none tracking-tight text-ink-900">
+        <p className="tabular text-[28px] font-semibold leading-none tracking-tight text-fg">
           {typeof value === "number" ? value.toLocaleString("en-GB") : value}
         </p>
-        <p className="mt-2 flex items-center gap-1.5 text-[11.5px] leading-tight text-ink-400">
+        <p className="mt-2 flex items-center gap-1.5 text-[11.5px] leading-tight text-fg-subtle">
           {delta ? (
             <span
               className={cx(
@@ -93,7 +94,7 @@ function QueueRow({ item, onSelect }) {
   const tones = {
     danger: "text-danger-600 bg-danger-50 ring-danger-500/20",
     warning: "text-warn-700 bg-warn-50 ring-warn-500/25",
-    neutral: "text-ink-600 bg-ink-900/[0.05] ring-ink-900/10",
+    neutral: "text-fg-muted bg-surface-hover ring-line",
   };
   const icons = {
     danger: CircleAlert,
@@ -105,7 +106,7 @@ function QueueRow({ item, onSelect }) {
     <button
       type="button"
       onClick={() => onSelect(item)}
-      className="group flex w-full items-center gap-3.5 px-5 py-3.5 text-left transition hover:bg-paper-raised"
+      className="group flex w-full items-center gap-3.5 px-5 py-3.5 text-left transition hover:bg-surface-raised"
     >
       <span
         className={cx(
@@ -117,18 +118,18 @@ function QueueRow({ item, onSelect }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className="tabular text-[19px] font-semibold leading-none text-ink-900">
+          <span className="tabular text-[19px] font-semibold leading-none text-fg">
             {item.count}
           </span>
-          <span className="truncate text-[13px] font-semibold text-ink-800">
+          <span className="truncate text-[13px] font-semibold text-fg">
             {item.label}
           </span>
         </span>
-        <span className="mt-1 line-clamp-2 block text-[11.5px] leading-snug text-ink-400">
+        <span className="mt-1 line-clamp-2 block text-[11.5px] leading-snug text-fg-subtle">
           {item.detail}
         </span>
       </span>
-      <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-300 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink-600" />
+      <ArrowUpRight className="h-4 w-4 shrink-0 text-fg-subtle/80 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-fg-muted" />
     </button>
   );
 }
@@ -162,15 +163,17 @@ function ActivityRow({ event }) {
         <Icon className="h-3.5 w-3.5" strokeWidth={2.1} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] leading-snug text-ink-800">
-          <span className="font-semibold text-ink-900">{event.actor}</span>
-          <span className="mx-1 text-ink-400">·</span>
-          <span className="font-medium text-ink-800">{event.action}</span>
-          {event.target && !/signed in|signed out/i.test(event.action) ? (
-            <span className="tabular font-medium text-ink-600"> — {event.target}</span>
+        <p className="text-[13px] leading-snug text-fg">
+          <span className="font-semibold text-fg">{event.actor}</span>
+          <span className="mx-1 text-fg-subtle">·</span>
+          <span className="font-medium text-fg">{event.action}</span>
+          {event.target &&
+          !/signed (in|out)|attempt/i.test(event.action) &&
+          event.target !== event.action ? (
+            <span className="tabular font-medium text-fg-muted"> · {event.target}</span>
           ) : null}
         </p>
-        <p className="mt-0.5 truncate text-[11.5px] text-ink-400">{formatRelative(event.at)}</p>
+        <p className="mt-0.5 truncate text-[11.5px] text-fg-subtle">{formatRelative(event.at)}</p>
       </div>
     </li>
   );
@@ -242,20 +245,20 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <PageFrame>
         <Loading rows={6} label="Loading the registry overview" />
-      </div>
+      </PageFrame>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <PageFrame>
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
 
       {/* ---------------------------------------------------------------- */}
       {/* Station strip                                                      */}
       {/* ---------------------------------------------------------------- */}
-      <section className="reveal relative overflow-hidden rounded-card border border-paper-line-strong bg-ink-950 text-white shadow-raised">
+      <section className="reveal relative overflow-hidden rounded-card border border-line-strong bg-ink-950 text-white shadow-raised">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -281,7 +284,7 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                 <span className="tabular text-white/80">{formatDateTime(clock)}</span>
               </p>
             </div>
-            <h1 className="mt-3 font-serif text-[27px] font-semibold leading-tight sm:text-[31px]">
+            <h1 className="mt-3 font-serif text-[27px] font-semibold leading-tight text-white sm:text-[31px]">
               {greeting}, {firstName}.
             </h1>
             <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-white/55">
@@ -346,7 +349,7 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
       {/* ---------------------------------------------------------------- */}
       {/* Metrics                                                            */}
       {/* ---------------------------------------------------------------- */}
-      <section className="reveal reveal-1 mt-5 overflow-hidden rounded-card border border-paper-line bg-white shadow-card">
+      <section className="reveal reveal-1 mt-5 overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="grid grid-cols-2 divide-x divide-y divide-paper-line lg:grid-cols-4 lg:divide-y-0">
           <Metric
             label="Folders indexed"
@@ -382,10 +385,10 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
       {/* ---------------------------------------------------------------- */}
       {/* Main grid                                                          */}
       {/* ---------------------------------------------------------------- */}
-      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-5">
           {/* Dispatch register */}
-          <Card className="reveal reveal-2 overflow-hidden">
+          <Card className="reveal reveal-2 min-w-0 overflow-hidden">
             <CardHeader
               title="Registered dispatches"
               description="Every record that has left the registry."
@@ -406,20 +409,20 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
               caption="Registered dispatches"
               rows={activeRoutes}
               getRowKey={(row) => row.id}
-              minWidth={640}
+              minWidth={520}
               columns={[
                 {
                   key: "record",
                   header: "Record",
                   render: (row) => (
                     <div className="min-w-0 whitespace-nowrap">
-                      <p className="tabular font-semibold text-ink-900">
+                      <p className="tabular font-semibold text-fg">
                         {row.id}
                         <span className="ml-2 inline-flex align-middle sm:hidden">
                           <StatusBadge status={row.status} />
                         </span>
                       </p>
-                      <p className="mt-0.5 max-w-[230px] truncate text-[12px] text-ink-400">
+                      <p className="mt-0.5 max-w-[230px] truncate text-[12px] text-fg-subtle">
                         {row.title}
                       </p>
                     </div>
@@ -428,13 +431,17 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                 {
                   key: "to",
                   header: "Routed to",
+                  // The widest column takes the leftover space so the status
+                  // column and the return date are never pushed out of view.
                   className: "hidden sm:table-cell",
                   render: (row) => (
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <Avatar initials={initialsOf(row.holder?.name)} name={row.holder?.name} size="sm" />
                       <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-ink-800">{row.holder?.entity}</p>
-                        <p className="text-[11.5px] text-ink-400">{row.holder?.name}</p>
+                        <p className="truncate text-[12.5px] font-medium text-fg">
+                          {row.holder?.entity}
+                        </p>
+                        <p className="truncate text-[11.5px] text-fg-subtle">{row.holder?.name}</p>
                       </div>
                     </div>
                   ),
@@ -442,23 +449,22 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                 {
                   key: "state",
                   header: "Status",
-                  className: "hidden sm:table-cell",
                   render: (row) => <StatusBadge status={row.status} />,
                 },
                 {
                   key: "due",
                   header: "Return due",
                   align: "right",
-                  className: "hidden md:table-cell",
+                  className: "hidden lg:table-cell",
                   render: (row) => {
                     const days = row.holder?.dueAt ? daysUntil(row.holder.dueAt) : null;
                     const late = days !== null && days < 0;
                     return (
                       <div className="whitespace-nowrap">
-                        <p className={cx("tabular text-[13px] font-semibold", late ? "text-danger-600" : "text-ink-800")}>
+                        <p className={cx("tabular text-[13px] font-semibold", late ? "text-danger-600" : "text-fg")}>
                           {formatDate(row.holder?.dueAt)}
                         </p>
-                        <p className={cx("text-[11px]", late ? "text-danger-500" : "text-ink-400")}>
+                        <p className={cx("text-[11px]", late ? "text-danger-500" : "text-fg-subtle")}>
                           {late ? `${Math.abs(days)} days overdue` : "Return expected"}
                         </p>
                       </div>
@@ -469,17 +475,17 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
               empty={
                 <div className="mx-auto max-w-xs">
                   <CheckCircle2 className="mx-auto h-6 w-6 text-forest-600" strokeWidth={1.7} />
-                  <p className="mt-2 text-[13px] font-semibold text-ink-800">
+                  <p className="mt-2 text-[13px] font-semibold text-fg">
                     Nothing in this queue
                   </p>
-                  <p className="mt-1 text-[12px] text-ink-400">
+                  <p className="mt-1 text-[12px] text-fg-subtle">
                     Dispatches will appear here as they are issued.
                   </p>
                 </div>
               }
             />
             <CardFooter className="justify-between">
-              <p className="text-[11.5px] text-ink-400">
+              <p className="text-[11.5px] text-fg-subtle">
                 Showing {activeRoutes.length} of {custody.length} folders in custody
               </p>
               <Button
@@ -536,7 +542,7 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                 ))}
               </ul>
               <CardFooter>
-                <p className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
+                <p className="flex items-center gap-1.5 text-[11.5px] text-fg-subtle">
                   <MapPin className="h-3 w-3" /> Harare · Registry terminal 3
                 </p>
                 <Button
@@ -555,11 +561,11 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
         {/* Side rail ----------------------------------------------------- */}
         <aside className="min-w-0 space-y-5">
           <Card className="reveal reveal-2 overflow-hidden">
-            <div className="texture-hatch relative border-b border-paper-line bg-paper-raised px-5 py-4">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-400">
+            <div className="texture-hatch relative border-b border-line bg-surface-raised px-5 py-4">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-fg-subtle">
                 Standing notice
               </p>
-              <p className="mt-1.5 font-serif text-[16px] font-semibold leading-snug text-ink-900">
+              <p className="mt-1.5 font-serif text-[16px] font-semibold leading-snug text-fg">
                 Returns past their due date must be escalated within 48 hours.
               </p>
             </div>
@@ -572,8 +578,8 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
                 <div key={title} className="flex gap-2.5">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-forest-600" strokeWidth={2} />
                   <div>
-                    <p className="text-[12.5px] font-semibold text-ink-800">{title}</p>
-                    <p className="text-[11.5px] leading-snug text-ink-400">{copy}</p>
+                    <p className="text-[12.5px] font-semibold text-fg">{title}</p>
+                    <p className="text-[11.5px] leading-snug text-fg-subtle">{copy}</p>
                   </div>
                 </div>
               ))}
@@ -591,17 +597,17 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
               ].map((row) => (
                 <div key={row.name}>
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-[12.5px] font-medium text-ink-700">{row.name}</p>
-                    <p className="tabular text-[12px] font-semibold text-ink-900">
+                    <p className="text-[12.5px] font-medium text-fg-muted">{row.name}</p>
+                    <p className="tabular text-[12px] font-semibold text-fg">
                       {row.value.toLocaleString("en-GB")}
-                      <span className="ml-1.5 font-normal text-ink-400">
+                      <span className="ml-1.5 font-normal text-fg-subtle">
                         {((row.value / row.total) * 100).toFixed(1)}%
                       </span>
                     </p>
                   </div>
                   {/* Holdings are dominated by the vault, so counts are shown
                       separately from a proportional bar that stays legible. */}
-                  <div className="mt-1.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-ink-900/[0.05]">
+                  <div className="mt-1.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-surface-hover">
                     <div
                       className={cx("h-full rounded-full", row.tone)}
                       style={{ width: `${Math.max(4, (row.value / row.total) * 100)}%` }}
@@ -611,11 +617,11 @@ export default function Dashboard({ user, onNavigate, readOnly }) {
               ))}
             </CardBody>
             <CardFooter>
-              <p className="text-[11.5px] text-ink-400">Reconciled 08 Dec 2026, 07:00</p>
+              <p className="text-[11.5px] text-fg-subtle">Reconciled 08 Dec 2026, 07:00</p>
             </CardFooter>
           </Card>
         </aside>
       </div>
-    </div>
+    </PageFrame>
   );
 }

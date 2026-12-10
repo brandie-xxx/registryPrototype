@@ -1,3 +1,4 @@
+import crestUrl from "../assets/crest.png";
 import { cx } from "../lib/cx";
 
 /**
@@ -33,12 +34,17 @@ export function CoatOfArms({ size = "md", className, tone = "auto", label }) {
       style={{ width: px, height: px }}
     >
       <img
-        src="/crest.png"
+        src={crestUrl}
         alt={label ?? ""}
         width={px}
         height={px}
         draggable="false"
-        className="h-full w-full select-none object-contain p-[7%]"
+        // Small marks need less padding: at 24–32 px the crest must fill the
+        // disc, otherwise it disappears inside the ring.
+        className={cx(
+          "h-full w-full select-none object-contain",
+          px >= 48 ? "p-[8%]" : px >= 32 ? "p-[4%]" : "p-px",
+        )}
       />
     </span>
   );

@@ -1,63 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { cx } from "../lib/cx";
-import {
-  THEMES,
-  applyTheme,
-  resolvedTheme,
-  setTheme,
-  storedTheme,
-  watchSystemTheme,
-} from "../lib/theme";
-
-const ThemeContext = createContext(null);
-
-export function ThemeProvider({ children }) {
-  const [preference, setPreference] = useState(() =>
-    typeof window === "undefined" ? "system" : storedTheme(),
-  );
-  const [resolved, setResolved] = useState(() =>
-    typeof window === "undefined" ? "light" : resolvedTheme(),
-  );
-
-  useEffect(() => {
-    applyTheme(preference);
-    setResolved(resolvedTheme(preference));
-  }, [preference]);
-
-  useEffect(() => watchSystemTheme(setResolved), []);
-
-  const change = useCallback((next) => {
-    if (!THEMES.includes(next)) return;
-    setTheme(next);
-    setPreference(next);
-    setResolved(resolvedTheme(next));
-  }, []);
-
-  const value = useMemo(
-    () => ({ preference, resolved, setTheme: change }),
-    [preference, resolved, change],
-  );
-
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
-}
-
-export function useTheme() {
-  const context = useContext(ThemeContext);
-  if (!context) {
-    return { preference: "system", resolved: "light", setTheme: () => {} };
-  }
-  return context;
-}
+import { THEMES } from "../lib/theme";
+import { useTheme } from "./ThemeContext";
 
 const ICONS = { light: Sun, dark: Moon, system: Monitor };
 const LABELS = { light: "Light", dark: "Dark", system: "System" };
 
 /**
- * Segmented theme switch for the top bar: three explicit choices beat a
- * two-state toggle, so "system" stays available and the choice is visible.
+ * Segmented theme switch for the top bar and sign-in screen. Three explicit
+ * choices beat a two-state toggle: "system" stays available and the current
+ * choice is always visible.
  */
-export function ThemeToggle() {
+export default function ThemeToggle() {
   const { preference, setTheme } = useTheme();
 
   return (
