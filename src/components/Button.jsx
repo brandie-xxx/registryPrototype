@@ -3,34 +3,38 @@ import { cx } from "../lib/cx";
 /**
  * Button — the single button primitive for the whole product.
  *
- * variants:
- *   primary   institutional green action
- *   ink       dark chrome action (dispatch, confirm)
- *   secondary bordered neutral
- *   ghost     low-emphasis
- *   danger    destructive / escalate
- *   gold      high-visibility accent, used sparingly
+ * variants
+ *   primary    institutional green, the one main action per view
+ *   ink        ink chrome, the decisive commit inside a flow
+ *   secondary  bordered neutral, everything else
+ *   ghost      low-emphasis
+ *   danger     destructive / escalate
+ *   gold       high-visibility accent, used sparingly
  *
- * sizes: sm | md | lg
+ * sizes: xs | sm | md | lg
+ * Colours are semantic tokens, so every variant follows the theme.
  */
 const variants = {
   primary:
-    "bg-forest-600 text-white border border-forest-700/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-forest-700 active:bg-forest-800",
-  ink: "bg-ink-900 text-paper-raised border border-ink-950/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-ink-800 active:bg-ink-900",
+    "bg-accent text-accent-fg border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:brightness-110 active:brightness-95",
+  ink: "bg-chrome text-chrome-fg border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] hover:brightness-125 active:brightness-110",
   secondary:
-    "bg-white text-ink-800 border border-paper-line-strong hover:border-ink-300 hover:bg-paper-raised active:bg-white",
+    "bg-surface text-fg border border-line-strong hover:bg-surface-hover hover:border-fg-subtle/50 active:bg-surface-hover",
   ghost:
-    "bg-transparent text-ink-600 border border-transparent hover:bg-ink-900/[0.05] hover:text-ink-900 active:bg-ink-900/[0.08]",
+    "bg-transparent text-fg-muted border border-transparent hover:bg-surface-hover hover:text-fg active:bg-surface-hover",
   danger:
-    "bg-white text-danger-600 border border-danger-500/35 hover:bg-danger-50 hover:border-danger-500/60 active:bg-danger-100",
+    "bg-surface text-danger-600 border border-danger-500/35 hover:bg-danger-50 hover:border-danger-500/60 active:bg-danger-100",
   gold: "bg-gold-300 text-ink-950 border border-gold-500/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:bg-gold-200 active:bg-gold-300",
 };
 
 const sizes = {
-  sm: "h-8 px-2.5 text-[13px] gap-1.5 rounded-[6px]",
-  md: "h-9 px-3.5 text-[13.5px] gap-2 rounded-[7px]",
-  lg: "h-11 px-5 text-sm gap-2 rounded-lg",
+  xs: "h-7 px-2 text-[12px] gap-1.5 rounded-[7px]",
+  sm: "h-8 px-2.5 text-[12.5px] gap-1.5 rounded-sm",
+  md: "h-9 px-3.5 text-[13px] gap-2 rounded-control",
+  lg: "h-10 px-4 text-[13.5px] gap-2 rounded-control",
 };
+
+const iconSizes = { xs: "h-3.5 w-3.5", sm: "h-3.5 w-3.5", md: "h-4 w-4", lg: "h-4 w-4" };
 
 export default function Button({
   variant = "secondary",
@@ -47,10 +51,10 @@ export default function Button({
     <button
       type={type}
       className={cx(
-        "inline-flex select-none items-center justify-center font-semibold leading-none tracking-wide",
-        "transition-[background-color,border-color,box-shadow,color,transform] duration-150",
+        "inline-flex select-none items-center justify-center whitespace-nowrap font-semibold leading-none tracking-[0.005em]",
+        "transition-[background-color,border-color,box-shadow,color,filter] duration-150",
         "disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest-500",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         variants[variant],
         sizes[size],
         fullWidth && "w-full",
@@ -58,10 +62,10 @@ export default function Button({
       )}
       {...props}
     >
-      {Icon ? <Icon className="h-4 w-4 shrink-0" strokeWidth={1.9} /> : null}
+      {Icon ? <Icon className={cx("shrink-0", iconSizes[size])} strokeWidth={1.95} /> : null}
       {children}
       {IconRight ? (
-        <IconRight className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+        <IconRight className={cx("shrink-0", iconSizes[size])} strokeWidth={1.95} />
       ) : null}
     </button>
   );

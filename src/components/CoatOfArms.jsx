@@ -1,49 +1,81 @@
-import { MinistryMark } from "./Brand";
+import { cx } from "../lib/cx";
 
 /**
- * The Ministry coat of arms, set in a laurel disc.
- * Kept as a named re-export so screens can pick whichever name reads better.
+ * The Zimbabwe coat of arms, used as the system mark.
+ *
+ * The crest is the generated transparent PNG (src/assets/crest.png, produced by
+ * tools/make_icons.py), set on a disc so it reads at any size and follows the
+ * theme: ink disc in dark mode, white disc with a gold ring in light mode.
+ *
+ * sizes: xs 24 · sm 32 · md 40 · lg 56 · xl 72 (numbers are pixels too)
  */
-export function CoatOfArms({ size = 52, className }) {
-  return <MinistryMark size={size} className={className} />;
+const dimensions = { xs: 24, sm: 32, md: 40, lg: 56, xl: 72 };
+
+export function CoatOfArms({ size = "md", className, tone = "auto", label }) {
+  const px = typeof size === "number" ? size : dimensions[size] ?? 40;
+  // "auto" follows the theme: white disc on light, ink disc on dark.
+  const disc =
+    tone === "ink"
+      ? "bg-ink-950"
+      : tone === "paper"
+        ? "bg-white"
+        : "bg-white dark:bg-ink-950";
+
+  return (
+    <span
+      className={cx(
+        "relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full",
+        "shadow-[0_0_0_1px_rgba(191,151,28,0.55),0_0_0_3px_rgba(255,255,255,0.06)]",
+        "dark:shadow-[0_0_0_1px_rgba(231,201,77,0.55),0_0_0_3px_rgba(0,0,0,0.35)]",
+        disc,
+        className,
+      )}
+      style={{ width: px, height: px }}
+    >
+      <img
+        src="/crest.png"
+        alt={label ?? ""}
+        width={px}
+        height={px}
+        draggable="false"
+        className="h-full w-full select-none object-contain p-[7%]"
+      />
+    </span>
+  );
 }
 
 /**
- * Masthead used by every workspace screen: the crest, the screen title and a
- * quiet set of contextual actions on the right.
+ * Masthead used by every screen: crest, screen title and contextual actions.
+ * Sits directly under the top bar so all screens share the same header height.
  */
 export function ScreenHeader({ eyebrow, title, description, actions, meta }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-6">
-      <div className="flex min-w-0 items-start gap-4">
-        <MinistryMark
-          size={52}
-          className="-mt-0.5 shadow-card ring-2 ring-white"
-        />
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex min-w-0 items-start gap-3">
+        <CoatOfArms size="lg" className="mt-px" />
         <div className="min-w-0">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-forest-700">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-forest-700">
             {eyebrow}
           </p>
-          <h1 className="mt-1 font-serif text-[27px] font-semibold leading-tight text-ink-900">
+          <h1 className="mt-0.5 font-serif text-[22px] font-semibold leading-tight text-fg">
             {title}
           </h1>
           {description ? (
-            <p className="mt-1 max-w-2xl text-[13px] text-ink-500">{description}</p>
+            <p className="mt-0.5 max-w-2xl text-[12.5px] leading-snug text-fg-muted">
+              {description}
+            </p>
           ) : null}
           {meta ? (
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-              {meta}
-            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">{meta}</div>
           ) : null}
         </div>
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:mt-1.5">
-          {actions}
-        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:mt-1">{actions}</div>
       ) : null}
     </div>
   );
 }
+
 
 export default CoatOfArms;

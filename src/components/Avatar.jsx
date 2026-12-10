@@ -1,17 +1,17 @@
 import { cx } from "../lib/cx";
 
 const sizes = {
-  xs: "h-6 w-px text-[10px]",
-  sm: "h-7 w-7 text-[11px]",
-  md: "h-8.5 w-8.5 text-[12px]",
-  lg: "h-11 w-11 text-sm",
+  xs: "h-6 w-6 text-[9.5px]",
+  sm: "h-7 w-7 text-[10.5px]",
+  md: "h-8 w-8 text-[11.5px]",
+  lg: "h-10 w-10 text-[13px]",
 };
 
 const tones = {
-  ink: "bg-ink-800 text-paper-raised ring-white/10",
-  forest: "bg-forest-600 text-white ring-white/10",
-  gold: "bg-gold-200 text-warn-700 ring-warn-500/20",
-  muted: "bg-ink-900/[0.06] text-ink-600 ring-ink-900/5",
+  ink: "bg-chrome text-chrome-fg ring-line",
+  forest: "bg-forest-600 text-white ring-forest-600/30",
+  gold: "bg-gold-200 text-warn-700 ring-gold-500/30",
+  muted: "bg-surface-hover text-fg-muted ring-line",
 };
 
 export default function Avatar({
@@ -37,8 +37,8 @@ export default function Avatar({
       {status ? (
         <span
           className={cx(
-            "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white",
-            status === "online" ? "bg-forest-500" : "bg-ink-300",
+            "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface",
+            status === "online" ? "bg-forest-500" : "bg-fg-subtle",
           )}
           aria-label={status === "online" ? "Online" : "Offline"}
         />

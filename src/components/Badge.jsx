@@ -1,13 +1,15 @@
 import { cx } from "../lib/cx";
 
+/* Tone families resolve through theme-aware tokens: the `-50`, `-100` and
+   `-600/-700` steps are redefined in dark mode (src/index.css). */
 const treatments = {
-  success: { chip: "bg-forest-50 text-forest-700 ring-forest-600/20", dot: "bg-forest-600" },
+  success: { chip: "bg-forest-50 text-forest-700 ring-forest-600/25", dot: "bg-forest-600" },
   danger: { chip: "bg-danger-50 text-danger-700 ring-danger-500/25", dot: "bg-danger-500" },
   warning: { chip: "bg-warn-50 text-warn-700 ring-warn-500/30", dot: "bg-warn-500" },
   info: { chip: "bg-info-50 text-info-600 ring-info-500/25", dot: "bg-info-500" },
-  neutral: { chip: "bg-ink-900/[0.04] text-ink-600 ring-ink-900/10", dot: "bg-ink-400" },
+  neutral: { chip: "bg-surface-hover text-fg-muted ring-line-strong", dot: "bg-fg-subtle" },
   gold: { chip: "bg-gold-100 text-warn-700 ring-gold-500/35", dot: "bg-gold-400" },
-  outline: { chip: "bg-white text-ink-600 ring-paper-line-strong", dot: "bg-ink-300" },
+  outline: { chip: "bg-surface text-fg-muted ring-line-strong", dot: "bg-fg-subtle" },
 };
 
 export default function Badge({
@@ -21,8 +23,8 @@ export default function Badge({
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-semibold ring-1 ring-inset",
-        size === "sm" ? "px-2 py-0.5 text-[11.5px]" : "px-2.5 py-1 text-xs",
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-full font-semibold ring-1 ring-inset",
+        size === "sm" ? "px-1.5 py-px text-[11px]" : "px-2 py-0.5 text-[11.5px]",
         treatment.chip,
         className,
       )}
@@ -56,10 +58,7 @@ const recordStatusTone = {
 
 export function StatusBadge({ status, className }) {
   return (
-    <Badge
-      tone={recordStatusTone[status] ?? "neutral"}
-      className={className}
-    >
+    <Badge tone={recordStatusTone[status] ?? "neutral"} className={className}>
       {status}
     </Badge>
   );

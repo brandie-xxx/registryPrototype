@@ -4,10 +4,10 @@ import { cx } from "../lib/cx";
 import Button from "./Button";
 
 /**
- * Modal — an accessible dialog shell.
+ * Modal — an accessible dialog shell on the theme's surface.
  *
  * Mount/unmount is controlled by the caller (`{open && <Modal …/>}`).
- * Escape closes, focus is trapped to the first focusable element, and the
+ * Escape closes, focus moves into the panel and returns on close, and the
  * body scroll is locked while open.
  */
 export default function Modal({
@@ -28,12 +28,7 @@ export default function Modal({
   useEffect(() => {
     const previouslyFocused = document.activeElement;
     const node = panelRef.current;
-    if (node) {
-      const focusable = node.querySelector(
-        "[data-autofocus], input, select, textarea, button, [href]",
-      );
-      focusable?.focus();
-    }
+    node?.querySelector("[data-autofocus], input, select, textarea, button, [href]")?.focus();
 
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
@@ -52,15 +47,11 @@ export default function Modal({
     };
   }, [onClose]);
 
-  const widths = {
-    sm: "max-w-md",
-    md: "max-w-xl",
-    lg: "max-w-3xl",
-  };
+  const widths = { sm: "max-w-md", md: "max-w-xl", lg: "max-w-3xl" };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/55 p-3 backdrop-blur-[2px] fade-in sm:items-center sm:p-6"
+      className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-ink-950/60 p-3 backdrop-blur-[2px] sm:items-center sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose?.();
       }}
@@ -72,49 +63,41 @@ export default function Modal({
         aria-labelledby={headingId}
         aria-describedby={description ? descriptionId : undefined}
         className={cx(
-          "slip flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border bg-white shadow-overlay",
-          tone === "danger" ? "border-danger-500/30" : "border-paper-line-strong",
+          "slip flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border bg-surface shadow-overlay",
+          tone === "danger" ? "border-danger-500/30" : "border-line-strong",
           widths[size],
         )}
       >
         <div
           className={cx(
-            "flex items-start justify-between gap-4 border-b px-6 py-5",
-            tone === "danger"
-              ? "border-danger-500/20 bg-danger-50/60"
-              : "border-paper-line bg-paper-raised",
+            "flex items-start justify-between gap-4 border-b px-5 py-4",
+            tone === "danger" ? "border-danger-500/20 bg-danger-50" : "border-line bg-surface-raised",
           )}
         >
-          <div className="flex min-w-0 items-start gap-3">
+          <div className="flex min-w-0 items-start gap-2.5">
             {Icon ? (
               <span
                 className={cx(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset",
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] ring-1 ring-inset",
                   tone === "danger"
                     ? "bg-danger-500/10 text-danger-600 ring-danger-500/20"
-                    : "bg-forest-600/10 text-forest-700 ring-forest-600/15",
+                    : "bg-forest-50 text-forest-700 ring-forest-600/20",
                 )}
               >
-                <Icon className="h-4.5 w-4.5" strokeWidth={1.8} />
+                <Icon className="h-4 w-4" strokeWidth={1.85} />
               </span>
             ) : null}
             <div className="min-w-0">
               {eyebrow ? (
-                <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-400">
+                <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.13em] text-fg-subtle">
                   {eyebrow}
                 </p>
               ) : null}
-              <h2
-                id={headingId}
-                className="text-base font-semibold leading-snug text-ink-900"
-              >
+              <h2 id={headingId} className="text-[15px] font-semibold leading-snug text-fg">
                 {title}
               </h2>
               {description ? (
-                <p
-                  id={descriptionId}
-                  className="mt-1 text-[13px] leading-snug text-ink-500"
-                >
+                <p id={descriptionId} className="mt-0.5 text-[12.5px] leading-snug text-fg-muted">
                   {description}
                 </p>
               ) : null}
@@ -122,19 +105,19 @@ export default function Modal({
           </div>
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
             onClick={onClose}
             aria-label="Close dialog"
-            className="-mr-1.5 -mt-1"
+            className="-mr-1 -mt-1"
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
         {footer ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-paper-line bg-paper-raised px-6 py-4">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-raised px-5 py-3">
             {footer}
           </div>
         ) : null}
