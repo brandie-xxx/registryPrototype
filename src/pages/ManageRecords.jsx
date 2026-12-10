@@ -1,401 +1,484 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import {
-  FilePlus,
-  Search,
+  Archive,
+  ArchiveRestore,
+  BadgeCheck,
+  BookMarked,
+  CircleCheck,
+  Ellipsis,
+  FilePlus2,
+  FileSearch,
   FileText,
-  CheckCircle2,
   Lock,
-  Clock,
-  X,
-  Activity,
-  User,
   MapPin,
-  Send,
-  Eye,
+  ShieldCheck,
 } from "lucide-react";
-import { folders as initialFolders } from "../data/mockData";
+import { formatDate, records as seedRecords } from "../data/registry";
+import { ScreenHeader } from "../components/CoatOfArms";
+import Badge, { StatusBadge } from "../components/Badge";
+import Button from "../components/Button";
+import { Card, CardBody, CardFooter, CardHeader } from "../components/Card";
+import DataTable from "../components/DataTable";
+import { Field, SearchInput, Select, TextInput } from "../components/Input";
+import Modal from "../components/Modal";
+import Timeline from "../components/Timeline";
 
-export default function ManageRecords() {
-  const [folderList, setFolderList] = useState(initialFolders);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+const SHELVES = [
+  "Registry Vault A · Shelf 1",
+  "Registry Vault A · Shelf 2",
+  "Registry Vault B · Shelf 4",
+  "Registry Vault B · Shelf 5",
+];
 
-  // New state to manage the Lifeline Modal
-  const [selectedDoc, setSelectedDoc] = useState(null);
+export default function ManageRecords({ onNavigate, readOnly }) {
+  const [list, setList] = useState(() =>
+    seedRecords.map((record) => ({
+      ...record,
+      registerStatus:
+        record.status === "Overdue"
+          ? "Available"
+          : record.status === "On loan"
+            ? "On loan"
+            : "Available",
+    })),
+  );
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [selected, setSelected] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [pendingArchive, setPendingArchive] = useState(null);
 
-  const [newRecord, setNewRecord] = useState({
-    id: `MICT-EDMS-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+  const [form, setForm] = useState({
     title: "",
     category: "Policy",
-    department: "Internal",
-    currentLocation: "Registry Vault A",
+    classification: "Internal",
+    shelf: SHELVES[0],
   });
 
-  const handleAddRecord = (e) => {
-    e.preventDefault();
-    const folder = {
-      ...newRecord,
+  const set = (key) => (event) =>
+    setForm((prev) => ({ ...prev, [key]: event.target.value }));
+
+  const filtered = list.filter((record) => {
+    const matchesQuery =
+      !query ||
+      record.id.toLowerCase().includes(query.toLowerCase()) ||
+      record.title.toLowerCase().includes(query.toLowerCase());
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "available" && record.registerStatus === "Available") ||
+      (statusFilter === "on-loan" && record.registerStatus === "On loan") ||
+      (statusFilter === "archived" && record.registerStatus === "Archived");
+    return matchesQuery && matchesStatus;
+  });
+
+  const handleRegister = (event) => {
+    event.preventDefault();
+    if (!form.title.trim()) return;
+    const nextId = `MICT-EDMS-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const entry = {
+      id: nextId,
+      title: form.title.trim(),
+      category: form.category,
+      classification: form.classification,
       status: "Available",
-      lastHandledBy: "System Admin",
-      lastUpdate: new Date().toISOString(),
-      checkedOutTo: null,
+      registerStatus: "Available",
+      shelf: form.shelf,
+      handledBy: "T. F. Moyo",
+      updatedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      pages: 0,
+      holder: null,
     };
-    setFolderList([folder, ...folderList]);
-    setSuccessMessage(`Record ${folder.id} successfully registered.`);
-    setNewRecord({
-      ...newRecord,
-      id: `MICT-EDMS-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      title: "",
-    });
-    setTimeout(() => setSuccessMessage(""), 5000);
+    setList((prev) => [entry, ...prev]);
+    setForm((prev) => ({ ...prev, title: "" }));
+    setNotice(`${nextId} has been registered and shelved at ${form.shelf}.`);
   };
 
-  const handleArchiveRecord = (e, id) => {
-    e.stopPropagation(); // Prevents the modal from opening when clicking the action button
-    setFolderList((prev) =>
-      prev.map((f) => (f.id === id ? { ...f, status: "Archived" } : f)),
-    );
-  };
-
-  const handleRequestDeletion = (e, id) => {
-    e.stopPropagation();
-    setFolderList((prev) =>
-      prev.map((f) =>
-        f.id === id ? { ...f, status: "Pending Deletion Approval" } : f,
+  const archive = () => {
+    setList((prev) =>
+      prev.map((record) =>
+        record.id === pendingArchive
+          ? { ...record, registerStatus: "Archived", status: "Archived" }
+          : record,
       ),
     );
+    setNotice(`${pendingArchive} has been moved to the closed registry.`);
+    setPendingArchive(null);
   };
 
-  const filteredFolders = folderList.filter(
-    (f) =>
-      f.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      f.title.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+  const counts = {
+    total: list.length,
+    available: list.filter((r) => r.registerStatus === "Available").length,
+    loan: list.filter((r) => r.registerStatus === "On loan").length,
+    archived: list.filter((r) => r.registerStatus === "Archived").length,
+  };
 
   return (
-    <div className="min-h-screen bg-[#F2EEE3] font-sans pb-12">
-      {/* Official Branded Header */}
-      <header className="bg-[#008000] text-white border-b-4 border-[#FFDB58]">
-        <div className="max-w-7xl mx-auto px-8 py-6 flex items-center gap-6">
-          <div className="h-14 w-14 shrink-0 bg-white rounded-full border-2 border-[#FFDB58] flex items-center justify-center text-[10px] font-black text-[#008000] text-center leading-tight">
-            ZIM
-            <br />
-            COAT
-          </div>
-          <div className="flex items-center gap-4 border-l border-white/30 pl-6">
-            <div>
-              <h1 className="text-2xl font-bold leading-tight">
-                Record Management Console
-              </h1>
-              <p className="text-sm text-green-100 mt-0.5">
-                Ministry of Information Communication Technology Postal and
-                Courier Services
-              </p>
-            </div>
-          </div>
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <ScreenHeader
+        eyebrow="Records desk"
+        title="Record register"
+        description="The authoritative catalogue of every part-file and volume held by the Ministry."
+        meta={
+          <>
+            <Badge tone="neutral" size="sm">
+              <Lock className="h-3 w-3" strokeWidth={2.2} /> Immutable ledger
+            </Badge>
+            <span className="tabular text-[11.5px] font-medium text-ink-500">
+              {counts.total} entries · {counts.available} on the shelf
+            </span>
+          </>
+        }
+        actions={
+          <Button variant="ghost" onClick={() => onNavigate("dashboard")}>
+            Back to overview
+          </Button>
+        }
+      />
+
+      {notice ? (
+        <div
+          role="status"
+          className="mt-5 flex items-center justify-between gap-3 rounded-lg border border-forest-600/20 bg-forest-50 px-4 py-2.5 text-[12.5px] font-medium text-forest-700"
+        >
+          <span className="flex items-center gap-2">
+            <CircleCheck className="h-4 w-4" strokeWidth={2.2} />
+            {notice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setNotice("")}
+            className="text-[11.5px] font-semibold text-forest-700/70 hover:text-forest-800"
+          >
+            Dismiss
+          </button>
         </div>
-      </header>
+      ) : null}
 
-      <main className="max-w-7xl mx-auto px-8 pt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* LEFT COLUMN: Add New Record Form */}
-        <div className="lg:col-span-1">
-          <div className="bg-white border border-[#DDD5BE] shadow-sm flex flex-col sticky top-8">
-            <div className="bg-[#FAF8F1] border-b border-[#DDD5BE] px-6 py-4 flex items-center gap-2">
-              <FilePlus className="h-5 w-5 text-[#008000]" />
-              <h2 className="text-lg font-bold text-[#1E2B3C]">
-                Register File
-              </h2>
-            </div>
+      <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+        {/* Register form ------------------------------------------------- */}
+        {!readOnly ? (
+          <Card className="self-start overflow-hidden lg:sticky lg:top-20">
+            <CardHeader
+              icon={FilePlus2}
+              title="Register a file"
+              description="Add a new physical folder to the register."
+            />
+            <form onSubmit={handleRegister}>
+              <CardBody className="space-y-4">
+                <Field label="Document title" htmlFor="reg-title" required>
+                  <TextInput
+                    id="reg-title"
+                    value={form.title}
+                    onChange={set("title")}
+                    placeholder="e.g. Spectrum Licensing Review"
+                    required
+                  />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Category" htmlFor="reg-category">
+                    <Select id="reg-category" value={form.category} onChange={set("category")}>
+                      {["Policy", "Procurement", "Audit", "Technical", "Administrative", "Correspondence"].map(
+                        (option) => (
+                          <option key={option}>{option}</option>
+                        ),
+                      )}
+                    </Select>
+                  </Field>
+                  <Field label="Classification" htmlFor="reg-classification">
+                    <Select
+                      id="reg-classification"
+                      value={form.classification}
+                      onChange={set("classification")}
+                    >
+                      {["Open", "Internal", "Restricted", "Confidential"].map((option) => (
+                        <option key={option}>{option}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+                <Field label="Shelf" htmlFor="reg-shelf">
+                  <Select id="reg-shelf" value={form.shelf} onChange={set("shelf")}>
+                    {SHELVES.map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </Select>
+                </Field>
 
-            <form onSubmit={handleAddRecord} className="p-6 space-y-4">
-              {successMessage && (
-                <div className="bg-green-50 border border-[#008000] p-3 flex items-start gap-2 mb-4">
-                  <CheckCircle2 className="h-5 w-5 text-[#008000] shrink-0" />
-                  <p className="text-sm font-bold text-[#008000]">
-                    {successMessage}
+                <div className="rounded-lg bg-paper-raised px-3 py-2.5 ring-1 ring-inset ring-paper-line">
+                  <p className="tabular text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+                    Assigned on save
+                  </p>
+                  <p className="mt-1 truncate font-mono text-[12.5px] text-ink-700">
+                    MICT-EDMS-2026-••••
                   </p>
                 </div>
-              )}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#5B5240] mb-1">
-                  Document Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newRecord.title}
-                  onChange={(e) =>
-                    setNewRecord({ ...newRecord, title: e.target.value })
-                  }
-                  className="w-full p-2.5 border border-[#DDD5BE] text-sm font-semibold text-[#1E2B3C] focus:outline-none focus:border-[#008000]"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full mt-2 bg-[#008000] hover:bg-[#006b00] text-white py-3 px-4 font-bold text-sm uppercase tracking-wider transition flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <FilePlus className="h-4 w-4" /> Commit to Registry
-              </button>
+              </CardBody>
+              <CardFooter>
+                <Button type="submit" variant="primary" fullWidth icon={BadgeCheck}>
+                  Commit to register
+                </Button>
+              </CardFooter>
             </form>
-          </div>
-        </div>
+          </Card>
+        ) : null}
 
-        {/* RIGHT COLUMN: Immutable Ledger */}
-        <div className="lg:col-span-2">
-          <div className="bg-white border border-[#DDD5BE] shadow-sm flex flex-col">
-            <div className="bg-[#FAF8F1] border-b border-[#DDD5BE] px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Lock className="h-5 w-5 text-[#8A6D00]" />
-                <h2 className="text-lg font-bold text-[#1E2B3C]">
-                  Immutable Storage Ledger
-                </h2>
-              </div>
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B7F63] h-4 w-4" />
-                <input
-                  type="text"
-                  placeholder="Search records..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-64 pl-8 pr-3 py-1.5 border border-[#DDD5BE] text-sm focus:outline-none focus:border-[#008000]"
-                />
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="text-xs font-bold text-[#5B5240] border-b border-[#DDD5BE] uppercase tracking-wider bg-white">
-                    <th className="px-6 py-3">Tracking ID / Title</th>
-                    <th className="py-3">System Status</th>
-                    <th className="py-3 pr-6 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredFolders.map((folder) => {
-                    const isAvailable =
-                      folder.status === "Available" ||
-                      folder.status === "Overdue";
-                    return (
-                      <tr
-                        key={folder.id}
-                        onClick={() => setSelectedDoc(folder)}
-                        className="border-b border-[#EDE7D6] hover:bg-[#F7F4EA] transition cursor-pointer group"
-                        title="Click to view full lifeline"
-                      >
-                        <td className="px-6 py-4">
-                          <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-2 group-hover:text-[#008000] transition">
-                            <Activity className="h-4 w-4 text-[#8B7F63] group-hover:text-[#008000]" />{" "}
-                            {folder.id}
-                          </p>
-                          <p className="text-sm text-[#6B7280] truncate max-w-[250px] mt-0.5">
-                            {folder.title}
-                          </p>
-                        </td>
-                        <td className="py-4">
-                          <span
-                            className={`px-2.5 py-1 text-xs font-bold border ${
-                              folder.status === "Archived"
-                                ? "bg-gray-100 text-gray-600 border-gray-300"
-                                : folder.status === "Pending Deletion Approval"
-                                  ? "bg-yellow-50 text-[#8A6D00] border-[#8A6D00]/30 flex items-center gap-1 w-max"
-                                  : "bg-green-50 text-[#008000] border-[#008000]/20"
-                            }`}
-                          >
-                            {folder.status === "Pending Deletion Approval" && (
-                              <Clock className="h-3 w-3" />
-                            )}
-                            {folder.status}
-                          </span>
-                        </td>
-                        <td className="py-4 pr-6 text-right space-x-2">
-                          {isAvailable && (
-                            <>
-                              <button
-                                onClick={(e) =>
-                                  handleArchiveRecord(e, folder.id)
-                                }
-                                className="text-xs font-bold text-[#1E2B3C] border border-[#1E2B3C] px-3 py-1.5 hover:bg-[#1E2B3C] hover:text-white transition cursor-pointer"
-                              >
-                                Archive
-                              </button>
-                              <button
-                                onClick={(e) =>
-                                  handleRequestDeletion(e, folder.id)
-                                }
-                                className="text-xs font-bold text-[#dc2626] border border-[#dc2626] px-3 py-1.5 hover:bg-[#dc2626] hover:text-white transition cursor-pointer"
-                                title="Requires Director Approval"
-                              >
-                                Request Deletion
-                              </button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </main>
-
-      {/* =========================================
-          DOCUMENT LIFELINE MODAL (AUDIT TRAIL)
-          ========================================= */}
-      {selectedDoc && (
-        <div className="fixed inset-0 bg-[#1E2B3C]/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white border border-[#DDD5BE] shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            {/* Modal Header */}
-            <div className="bg-[#1E2B3C] p-6 flex justify-between items-start text-[#F2EEE3] border-b-4 border-[#FFDB58]">
+        {/* Ledger -------------------------------------------------------- */}
+        <Card className="min-w-0 overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-paper-line px-5 py-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gold-100 text-warn-700 ring-1 ring-inset ring-gold-500/25">
+                <BookMarked className="h-4 w-4" strokeWidth={1.8} />
+              </span>
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Activity className="h-5 w-5 text-[#FFDB58]" />
-                  <span className="text-sm font-bold text-[#FFDB58] uppercase tracking-wider">
-                    Document Lifeline Log
-                  </span>
-                </div>
-                <h2 className="text-xl font-bold">{selectedDoc.id}</h2>
-                <p className="text-sm text-[#B9C2CC] mt-1 max-w-md truncate">
-                  {selectedDoc.title}
+                <h2 className="text-[15px] font-semibold text-ink-900">Immutable register</h2>
+                <p className="text-[12px] text-ink-400">
+                  {counts.available} available · {counts.loan} on loan · {counts.archived} archived
                 </p>
               </div>
-              <button
-                onClick={() => setSelectedDoc(null)}
-                className="text-[#B9C2CC] hover:text-white transition bg-[#26374C] p-1.5 cursor-pointer border border-[#3A4C63]"
-              >
-                <X className="h-5 w-5" />
-              </button>
             </div>
-
-            {/* Modal Body - Lifeline Timeline */}
-            <div className="p-8 overflow-y-auto bg-[#FAF8F1]">
-              <div className="relative border-l-2 border-[#DDD5BE] ml-4 space-y-8 pb-4">
-                {/* Event 3: Read Receipt (Simulated latest action) */}
-                <div className="relative pl-8">
-                  <div className="absolute -left-[11px] top-1 h-5 w-5 rounded-full border-4 border-[#FAF8F1] bg-[#008000]" />
-                  <p className="text-xs font-bold text-[#008000] mb-1 uppercase tracking-wider flex items-center gap-1.5">
-                    <Eye className="h-4 w-4" /> Accessed & Viewed
-                  </p>
-                  <p className="text-[#1E2B3C] font-bold text-lg">
-                    Document Read Receipt Logged
-                  </p>
-                  <div className="bg-white border border-[#DDD5BE] p-4 mt-3 grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        Opened By
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <User className="h-3.5 w-3.5" /> Dir. S. Chigumba
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        Location / IP
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5" /> 10.0.0.42 (Internal)
-                      </p>
-                    </div>
-                    <div className="col-span-2">
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        Timestamp
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5" />{" "}
-                        {new Date(Date.now() - 1000 * 60 * 30).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Event 2: Routed / Dispatched */}
-                <div className="relative pl-8">
-                  <div className="absolute -left-[11px] top-1 h-5 w-5 rounded-full border-4 border-[#FAF8F1] bg-[#8A6D00]" />
-                  <p className="text-xs font-bold text-[#8A6D00] mb-1 uppercase tracking-wider flex items-center gap-1.5">
-                    <Send className="h-4 w-4" /> Routed
-                  </p>
-                  <p className="text-[#1E2B3C] font-bold text-lg">
-                    Dispatched to Destination
-                  </p>
-                  <div className="bg-white border border-[#DDD5BE] p-4 mt-3 grid grid-cols-2 gap-4 opacity-90">
-                    <div>
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        Sent By
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <User className="h-3.5 w-3.5" /> M. Sibanda (Registry)
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        Routed To
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5" />{" "}
-                        {selectedDoc.checkedOutTo?.entity ||
-                          "Ministry of Finance"}
-                      </p>
-                    </div>
-                    <div className="col-span-2">
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        Timestamp
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5" />{" "}
-                        {new Date(
-                          Date.now() - 1000 * 60 * 60 * 24,
-                        ).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Event 1: Creation */}
-                <div className="relative pl-8">
-                  <div className="absolute -left-[11px] top-1 h-5 w-5 rounded-full border-4 border-[#FAF8F1] bg-[#1E2B3C]" />
-                  <p className="text-xs font-bold text-[#1E2B3C] mb-1 uppercase tracking-wider flex items-center gap-1.5">
-                    <FilePlus className="h-4 w-4" /> Digitized
-                  </p>
-                  <p className="text-[#1E2B3C] font-bold text-lg">
-                    Record Created in System
-                  </p>
-                  <div className="bg-white border border-[#DDD5BE] p-4 mt-3 grid grid-cols-2 gap-4 opacity-80">
-                    <div>
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        Created By
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <User className="h-3.5 w-3.5" /> System Admin
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        IP Address
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5" /> 192.168.1.45
-                      </p>
-                    </div>
-                    <div className="col-span-2">
-                      <p className="text-[10px] font-black uppercase text-[#8B7F63] tracking-widest mb-0.5">
-                        Timestamp
-                      </p>
-                      <p className="text-sm font-bold text-[#1E2B3C] flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5" />{" "}
-                        {new Date(
-                          Date.now() - 1000 * 60 * 60 * 72,
-                        ).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchInput
+                className="w-full sm:w-56"
+                placeholder="Search register"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Search register"
+              />
+              <Select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                aria-label="Filter by status"
+                className="w-full sm:w-40"
+              >
+                <option value="all">All statuses</option>
+                <option value="available">Available</option>
+                <option value="on-loan">On loan</option>
+                <option value="archived">Archived</option>
+              </Select>
             </div>
           </div>
-        </div>
-      )}
+
+          <DataTable
+            caption="Immutable register"
+            rows={filtered}
+            getRowKey={(row) => row.id}
+            onRowClick={setSelected}
+            rowClassName={(row) => (row.registerStatus === "Archived" ? "opacity-60" : "")}
+            columns={[
+              {
+                key: "record",
+                header: "Tracking ID / title",
+                className: "min-w-[200px]",
+                render: (row) => (
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white text-ink-400 ring-1 ring-inset ring-paper-line">
+                      <FileText className="h-3.5 w-3.5" strokeWidth={1.8} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="tabular whitespace-nowrap font-semibold text-ink-900">{row.id}</p>
+                      <p className="mt-0.5 max-w-[320px] truncate text-[12px] text-ink-400">
+                        {row.title}
+                      </p>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: "classification",
+                header: "Class",
+                className: "hidden md:table-cell",
+                render: (row) => <StatusBadge status={row.classification} />,
+              },
+              {
+                key: "shelf",
+                header: "Shelf",
+                className: "hidden 2xl:table-cell",
+                render: (row) => (
+                  <span className="flex items-center gap-1.5 whitespace-nowrap text-[12px] text-ink-500">
+                    <MapPin className="h-3 w-3 text-ink-300" />
+                    {row.shelf}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (row) => <StatusBadge status={row.registerStatus} />,
+              },
+              {
+                key: "actions",
+                header: "",
+                align: "right",
+                render: (row) => (
+                  <div
+                    className="flex items-center justify-end gap-1.5"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {!readOnly && row.registerStatus === "Available" ? (
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={Archive}
+                          onClick={() => {
+                    setSelected(null);
+                    setPendingArchive(row.id);
+                  }}
+                          aria-label={`Archive ${row.id}`}
+                        >
+                          <span className="hidden xl:inline">Archive</span>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelected(row)}
+                          aria-label={`Open ${row.id}`}
+                          className="text-ink-400"
+                        >
+                          <Ellipsis className="h-4 w-4" />
+                        </Button>
+                      </>
+                    ) : row.registerStatus === "Archived" ? (
+                      <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-400">
+                        <ArchiveRestore className="h-3.5 w-3.5" /> Closed
+                      </span>
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+            empty={
+              <div className="mx-auto max-w-xs">
+                <FileSearch className="mx-auto h-7 w-7 text-ink-200" strokeWidth={1.6} />
+                <p className="mt-2 text-[13px] font-semibold text-ink-700">No records match</p>
+                <p className="mt-1 text-[12px] text-ink-400">
+                  Check the tracking ID or clear the status filter.
+                </p>
+              </div>
+            }
+          />
+          <CardFooter>
+            <p className="tabular text-[11.5px] text-ink-400">
+              Showing {filtered.length} of {list.length}
+            </p>
+            <p className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
+              <ShieldCheck className="h-3.5 w-3.5" /> Entries are append-only
+            </p>
+          </CardFooter>
+        </Card>
+      </div>
+
+      {/* Lifecycle modal ------------------------------------------------- */}
+      {selected ? (
+        <Modal
+          size="lg"
+          onClose={() => setSelected(null)}
+          eyebrow="Record profile"
+          title={selected.id}
+          description={selected.title}
+          icon={ShieldCheck}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setSelected(null)}>
+                Close
+              </Button>
+              <Button variant="secondary" icon={Archive}>
+                Export chain of custody
+              </Button>
+            </>
+          }
+        >
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-paper-line bg-paper-line sm:grid-cols-3">
+            {[
+              ["Status", selected.status],
+              ["Classification", selected.classification],
+              ["Category", selected.category],
+              ["Shelf", selected.shelf],
+              ["Handled by", selected.handledBy],
+              ["Last movement", formatDate(selected.updatedAt)],
+            ].map(([label, value]) => (
+              <div key={label} className="bg-white px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+                  {label}
+                </p>
+                <p className="mt-0.5 truncate text-[12.5px] font-medium text-ink-800">{value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6">
+            <Timeline
+              events={[
+                {
+                  key: "now",
+                  tone: "forest",
+                  icon: CircleCheck,
+                  meta: "Current",
+                  title: `${selected.status} — ${selected.shelf}`,
+                  description: selected.holder
+                    ? `Held by ${selected.holder.entity} (${selected.holder.name}).`
+                    : "On the shelf and available for issue.",
+                },
+                {
+                  key: "prev",
+                  tone: "ink",
+                  icon: Archive,
+                  meta: formatDate(selected.updatedAt),
+                  title: "Last movement recorded",
+                  description: `Recorded by ${selected.handledBy}.`,
+                },
+                {
+                  key: "origin",
+                  tone: "muted",
+                  icon: FilePlus2,
+                  meta: formatDate(selected.createdAt),
+                  title: "Record created",
+                  description: "Physical folder logged into the registry.",
+                },
+              ]}
+            />
+          </div>
+        </Modal>
+      ) : null}
+
+      {/* Archive confirmation -------------------------------------------- */}
+      {pendingArchive ? (
+        <Modal
+          tone="danger"
+          size="sm"
+          icon={Archive}
+          eyebrow="Archive record"
+          title="Move this file to the closed registry?"
+          description={`${pendingArchive} will be removed from the active shelf. The ledger entry remains.`}
+          onClose={() => setPendingArchive(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setPendingArchive(null)}>
+                Keep on shelf
+              </Button>
+              <Button variant="ink" onClick={archive}>
+                Archive record
+              </Button>
+            </>
+          }
+        >
+          <ul className="space-y-2 text-[12.5px] leading-relaxed text-ink-600">
+            <li className="flex gap-2">
+              <CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-forest-600" />
+              The folder moves to Vault C for closed files.
+            </li>
+            <li className="flex gap-2">
+              <CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-forest-600" />
+              The audit trail is preserved and remains searchable.
+            </li>
+            <li className="flex gap-2">
+              <CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-forest-600" />
+              Disposal still needs the Registrar&rsquo;s countersignature.
+            </li>
+          </ul>
+        </Modal>
+      ) : null}
     </div>
   );
 }

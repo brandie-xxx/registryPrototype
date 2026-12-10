@@ -1,112 +1,272 @@
-import React from "react";
-import { Terminal, ShieldAlert, Activity, Wifi } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  Download,
+  Fingerprint,
+  Lock,
+  ScrollText,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  auditLog,
+  formatDate,
+  formatDateTime,
+} from "../data/registry";
+import { ScreenHeader } from "../components/CoatOfArms";
+import Badge from "../components/Badge";
+import Button from "../components/Button";
+import { Card, CardBody, CardFooter, CardHeader } from "../components/Card";
+import { FilterChip } from "../components/Controls";
+import DataTable from "../components/DataTable";
+import { SearchInput } from "../components/Input";
 
-const auditLogs = [
-  {
-    time: "14:05:22",
-    user: "T. Chibondo (Admin)",
-    ip: "192.168.1.45",
-    action: "AUTH_SUCCESS",
-    target: "System Login",
-    status: "200 OK",
-  },
-  {
-    time: "13:42:11",
-    user: "Dr. A. Ndlovu (Director)",
-    ip: "10.0.0.12",
-    action: "READ_RECEIPT",
-    target: "DOC-8902",
-    status: "200 OK",
-  },
-  {
-    time: "13:30:05",
-    user: "M. Sibanda (Registry)",
-    ip: "192.168.1.18",
-    action: "FILE_UPLOAD",
-    target: "DOC-8902",
-    status: "201 CREATED",
-  },
-  {
-    time: "11:15:00",
-    user: "Unknown",
-    ip: "45.22.19.102",
-    action: "AUTH_FAILED",
-    target: "System Login",
-    status: "401 UNAUTHORIZED",
-  },
-  {
-    time: "09:22:41",
-    user: "System Auto",
-    ip: "localhost",
-    action: "STATUS_UPDATE",
-    target: "DOC-8903 (Overdue)",
-    status: "200 OK",
-  },
-];
+function downloadLog(entries) {
+  const header = ["Timestamp", "User", "Role", "Action", "Object", "Origin", "Outcome"];
+  const rows = entries.map((entry) =>
+    [entry.at, entry.user, entry.role, entry.action, entry.target, entry.ip, entry.outcome]
+      .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+      .join(","),
+  );
+  const blob = new Blob([[header.join(","), ...rows].join("\n")], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `mict-edms-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
-export default function SystemLogs() {
+const actionTone = (action) => {
+  if (/sign-in attempt/i.test(action)) return "danger";
+  if (/open|read/i.test(action)) return "success";
+  if (/upload/i.test(action)) return "info";
+  if (/export/i.test(action)) return "gold";
+  return "neutral";
+};
+
+export default function SystemLogs({ user }) {
+  const [query, setQuery] = useState("");
+  const [outcome, setOutcome] = useState("all");
+
+  const visible = useMemo(
+    () =>
+      auditLog.filter((entry) => {
+        const matchesQuery =
+          !query ||
+          [entry.user, entry.action, entry.target, entry.ip]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.toLowerCase());
+        const matchesOutcome =
+          outcome === "all" || entry.outcome.toLowerCase() === outcome;
+        return matchesQuery && matchesOutcome;
+      }),
+    [query, outcome],
+  );
+
+  const blocked = auditLog.filter((entry) => entry.outcome === "Blocked").length;
+
   return (
-    <div className="min-h-screen bg-[#111827] font-mono text-green-400 pb-12">
-      {/* Hacker/Terminal Style Header */}
-      <header className="bg-[#1F2937] border-b border-gray-700 p-4 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-3">
-          <Terminal className="h-6 w-6 text-green-400" />
-          <h1 className="text-lg font-bold tracking-widest uppercase">
-            MICTPCS Core Audit Server
-          </h1>
-        </div>
-        <div className="flex items-center gap-4 text-xs">
-          <span className="flex items-center gap-1">
-            <Activity className="h-4 w-4" /> Uptime: 99.9%
-          </span>
-          <span className="flex items-center gap-1 text-green-300">
-            <Wifi className="h-4 w-4" /> Network: SECURE
-          </span>
-        </div>
-      </header>
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <ScreenHeader
+        eyebrow="Governance"
+        title="Audit trail"
+        description="Every sign-in, dispatch, read receipt and amendment, in the order it happened. Entries are append-only."
+        meta={
+          <>
+            <Badge tone="neutral" size="sm">
+              <Lock className="h-3 w-3" strokeWidth={2.2} /> Immutable
+            </Badge>
+            <Badge tone="success" size="sm">
+              <ShieldCheck className="h-3 w-3" strokeWidth={2.2} /> Signed by the MinSec PKI
+            </Badge>
+            {blocked ? (
+              <Badge tone="danger" size="sm">
+                {blocked} blocked attempt
+              </Badge>
+            ) : null}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="secondary" icon={Fingerprint} onClick={() => window.print()}>
+              Print record
+            </Button>
+            <Button
+              variant="ink"
+              icon={Download}
+              onClick={() => downloadLog(visible)}
+            >
+              Export CSV
+            </Button>
+          </>
+        }
+      />
 
-      <main className="max-w-7xl mx-auto p-6">
-        <div className="mb-6 flex items-center gap-2 text-yellow-500 bg-yellow-500/10 p-3 border border-yellow-500/20">
-          <ShieldAlert className="h-5 w-5" />
-          <p className="text-sm font-bold uppercase">
-            Strict Confidentiality: These logs are immutable and cannot be
-            deleted or altered by any user, including System Administrators.
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {[
+          {
+            title: "Uptime",
+            value: "99.98%",
+            note: "12 months trailing",
+            icon: ShieldCheck,
+            tone: "text-forest-700 bg-forest-50 ring-forest-600/15",
+          },
+          {
+            title: "Events today",
+            value: String(auditLog.length),
+            note: `${blocked} blocked`,
+            icon: CheckCircle2,
+            tone: "text-info-600 bg-info-50 ring-info-500/15",
+          },
+          {
+            title: "Retention",
+            value: "7 years",
+            note: "WORM storage",
+            icon: ScrollText,
+            tone: "text-warn-700 bg-warn-50 ring-warn-500/20",
+          },
+        ].map(({ title, value, note, icon: Icon, tone }) => (
+          <Card key={title} className="flex items-center gap-3.5 px-5 py-4">
+            <span className={`flex h-9 w-9 items-center justify-center rounded-lg ring-1 ring-inset ${tone}`}>
+              <Icon className="h-4 w-4" strokeWidth={1.9} />
+            </span>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+                {title}
+              </p>
+              <p className="tabular text-[19px] font-semibold leading-tight text-ink-900">{value}</p>
+            </div>
+            <p className="ml-auto text-right text-[11px] text-ink-400">{note}</p>
+          </Card>
+        ))}
+      </div>
+
+      <Card className="mt-5 overflow-hidden">
+        <CardHeader
+          icon={ShieldAlert}
+          title="Event log"
+          description={`Showing ${visible.length} of ${auditLog.length} recorded events`}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {["all", "success", "blocked"].map((option) => (
+                <FilterChip
+                  key={option}
+                  active={outcome === option}
+                  onClick={() => setOutcome(option)}
+                >
+                  {option === "all" ? "All" : option === "success" ? "Successful" : "Blocked"}
+                </FilterChip>
+              ))}
+              <SearchInput
+                className="w-full sm:w-52"
+                placeholder="Search events"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Search audit events"
+              />
+            </div>
+          }
+        />
+        <DataTable
+          caption="Audit event log"
+          rows={visible}
+          getRowKey={(row) => row.at + row.action}
+          columns={[
+            {
+              key: "at",
+              header: "When",
+              render: (row) => (
+                <div className="whitespace-nowrap">
+                  <p className="tabular text-[12.5px] font-semibold text-ink-800">
+                    {formatDateTime(row.at).split(",")[1]}
+                  </p>
+                  <p className="text-[11px] text-ink-400">{formatDate(row.at)}</p>
+                </div>
+              ),
+            },
+            {
+              key: "user",
+              header: "Who",
+              render: (row) => (
+                <div>
+                  <p className="text-[12.5px] font-medium text-ink-900">{row.user}</p>
+                  <p className="text-[11px] text-ink-400">{row.role}</p>
+                </div>
+              ),
+            },
+            {
+              key: "action",
+              header: "Event",
+              render: (row) => (
+                <Badge tone={actionTone(row.action)}>{row.action}</Badge>
+              ),
+            },
+            {
+              key: "target",
+              header: "Object",
+              className: "hidden md:table-cell",
+              render: (row) => (
+                <span className="tabular font-mono text-[11.5px] text-ink-600">{row.target}</span>
+              ),
+            },
+            {
+              key: "ip",
+              header: "Origin",
+              align: "right",
+              className: "hidden lg:table-cell",
+              render: (row) => (
+                <span className="tabular font-mono text-[11.5px] text-ink-500">{row.ip}</span>
+              ),
+            },
+            {
+              key: "outcome",
+              header: "Outcome",
+              align: "right",
+              render: (row) => (
+                <Badge tone={row.outcome === "Blocked" ? "danger" : "success"} dot={false}>
+                  {row.outcome}
+                </Badge>
+              ),
+            },
+          ]}
+          empty={
+            <p className="text-[13px] text-ink-400">No events match the current filter.</p>
+          }
+        />
+        <CardFooter>
+          <p className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Entries cannot be edited or removed by any user, including administrators.
           </p>
-        </div>
+          <p className="tabular text-[11.5px] text-ink-400">
+            Session: {user?.name ?? "—"}
+          </p>
+        </CardFooter>
+      </Card>
 
-        <div className="bg-[#1F2937] border border-gray-700 rounded shadow-2xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-[#374151] text-gray-300">
-                <tr>
-                  <th className="px-6 py-3 font-bold">Timestamp</th>
-                  <th className="px-6 py-3 font-bold">IP Address</th>
-                  <th className="px-6 py-3 font-bold">User Identity</th>
-                  <th className="px-6 py-3 font-bold">Action Vector</th>
-                  <th className="px-6 py-3 font-bold">Target Object</th>
-                  <th className="px-6 py-3 font-bold text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-700/50">
-                {auditLogs.map((log, i) => (
-                  <tr key={i} className="hover:bg-gray-800 transition">
-                    <td className="px-6 py-4 text-gray-400">{log.time}</td>
-                    <td className="px-6 py-4 text-blue-400">{log.ip}</td>
-                    <td className="px-6 py-4 text-white">{log.user}</td>
-                    <td className="px-6 py-4 text-purple-400">{log.action}</td>
-                    <td className="px-6 py-4 text-gray-300">{log.target}</td>
-                    <td
-                      className={`px-6 py-4 text-right font-bold ${log.status.includes("401") ? "text-red-500" : "text-green-500"}`}
-                    >
-                      {log.status}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <Card className="mt-5">
+        <CardBody className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-warn-50 text-warn-700 ring-1 ring-inset ring-warn-500/20">
+            <ShieldAlert className="h-4 w-4" strokeWidth={1.9} />
+          </span>
+          <div className="text-[12.5px] leading-relaxed text-ink-600">
+            <p className="font-semibold text-ink-900">Handling a blocked attempt</p>
+            <p className="mt-1">
+              Do not contact the address directly. Forward the event reference to the
+              ICT Security Unit at{" "}
+              <a className="font-medium text-forest-700 underline-offset-2 hover:underline" href="mailto:security@mict.gov.zw">
+                security@mict.gov.zw
+              </a>{" "}
+              and log a case. Repeated failures from the same origin are escalated
+              automatically after the third attempt.
+            </p>
           </div>
-        </div>
-      </main>
+        </CardBody>
+      </Card>
     </div>
   );
 }
