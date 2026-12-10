@@ -1,0 +1,19 @@
+{
+  "name": "MICT EDMS — Registry of Record",
+  "short_name": "MICT EDMS",
+  "description": "Electronic document and records management for the Ministry of ICT, Postal and Courier Services.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111824",
+  "theme_color": "#111824",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

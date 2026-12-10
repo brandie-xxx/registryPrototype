@@ -1,11 +1,24 @@
 @import "tailwindcss";
 
-/* ---------------------------------------------------------------------------
-   MICT-EDMS design tokens
+/* Dark mode is driven by a class on <html>, set by the theme switcher before
+   first paint (see index.html) so there is no flash of the wrong palette. */
+@custom-variant dark (&:where(.dark, .dark *));
 
-   The palette is drawn from official Ministry signage: institutional green,
-   a khaki gold for accents, and deep ink for text and chrome. Warm neutrals
-   keep dense record screens comfortable for long shifts in front of a screen.
+/* Utilities must be able to override our base defaults (e.g. border-transparent
+   on a button). With the default Tailwind order the base `*` rule would win. */
+@layer base, components, utilities;
+@layer theme, base, components, utilities;
+
+/* ---------------------------------------------------------------------------
+   MICT EDMS design tokens
+
+   Colours are drawn from Ministry signage and the national coat of arms:
+   institutional green, khaki gold, deep ink, warm paper. Every surface is a
+   semantic token (surface, line, muted, …) whose value switches with the theme,
+   so components never hard-code a palette value.
+
+   Type is compact by design: the working sizes sit at 11–13 px, which keeps
+   dense registry tables readable without zooming out.
    --------------------------------------------------------------------------- */
 
 @theme {
@@ -41,7 +54,7 @@
   --color-gold-800: #5e4814;
   --color-gold-900: #3f310f;
 
-  /* Deep ink (headings, chrome) */
+  /* Neutral ramp (cool ink, warm paper) */
   --color-ink-50: #f4f6f8;
   --color-ink-100: #e6eaef;
   --color-ink-200: #ccd4dd;
@@ -54,13 +67,12 @@
   --color-ink-900: #1b2430;
   --color-ink-950: #111824;
 
-  /* Warm paper neutrals */
   --color-paper: #f4f1e9;
   --color-paper-raised: #fbf9f3;
   --color-paper-line: #e3ddcd;
   --color-paper-line-strong: #d3cbb5;
 
-  /* Semantic tones */
+  /* Semantic tones (light values; dark overrides live in .dark below) */
   --color-danger-50: #fdf0ee;
   --color-danger-100: #f9d9d4;
   --color-danger-500: #c0392b;
@@ -78,36 +90,168 @@
   --color-info-500: #2f6aa8;
   --color-info-600: #27588c;
 
-  /* Shadows tuned for warm backgrounds */
-  --shadow-card: 0 1px 2px rgba(27, 36, 48, 0.04),
-    0 1px 3px rgba(27, 36, 48, 0.06);
-  --shadow-raised: 0 1px 2px rgba(27, 36, 48, 0.05),
-    0 6px 16px -6px rgba(27, 36, 48, 0.14);
-  --shadow-overlay: 0 24px 60px -20px rgba(17, 24, 36, 0.45),
-    0 8px 24px -12px rgba(17, 24, 36, 0.3);
+  /* Corner radii — one soft family across the product */
+  --radius-xs: 0.375rem; /* 6  — tags, chips */
+  --radius-sm: 0.5rem; /* 8  — inputs, small buttons */
+  --radius-md: 0.625rem; /* 10 — buttons, menus */
+  --radius-lg: 0.875rem; /* 14 — cards, panels */
+  --radius-xl: 1.125rem; /* 18 — overlays, hero strips */
+  --radius-2xl: 1.5rem; /* 24 — dialogs, sign-in */
+  --radius-card: 0.875rem;
+  --radius-control: 0.625rem;
 
-  --radius-card: 0.75rem;
-  --radius-control: 0.5rem;
+  /* Layout rhythm */
+  --spacing-gutter: 0.75rem;
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* ------------------------------------------------------------------ surfaces
+   Semantic tokens used by components. Overridden by .dark so a component
+   writes `bg-surface` once and follows the theme. */
+@theme inline {
+  --color-surface: var(--edms-surface);
+  --color-surface-raised: var(--edms-surface-raised);
+  --color-surface-sunken: var(--edms-surface-sunken);
+  --color-surface-hover: var(--edms-surface-hover);
+  --color-line: var(--edms-line);
+  --color-line-strong: var(--edms-line-strong);
+  --color-fg: var(--edms-fg);
+  --color-fg-muted: var(--edms-fg-muted);
+  --color-fg-subtle: var(--edms-fg-subtle);
+  --color-fg-inverse: var(--edms-fg-inverse);
+  --color-accent: var(--edms-accent);
+  --color-accent-fg: var(--edms-accent-fg);
+  --color-chrome: var(--edms-chrome);
+  --color-chrome-fg: var(--edms-chrome-fg);
+  --color-chrome-line: var(--edms-chrome-line);
+  --shadow-card: var(--edms-shadow-card);
+  --shadow-raised: var(--edms-shadow-raised);
+  --shadow-overlay: var(--edms-shadow-overlay);
+}
+
+:root {
+  --edms-surface: #ffffff;
+  --edms-surface-raised: #fbf9f3;
+  --edms-surface-sunken: #f4f1e9;
+  --edms-surface-hover: rgba(27, 36, 48, 0.04);
+  --edms-line: #e7e2d5;
+  --edms-line-strong: #d5cdb9;
+  --edms-fg: #1b2430;
+  --edms-fg-muted: #566173;
+  --edms-fg-subtle: #8590a0;
+  --edms-fg-inverse: #ffffff;
+  --edms-accent: #1f6a30;
+  --edms-accent-fg: #ffffff;
+  --edms-chrome: #111824;
+  --edms-chrome-fg: #f4f1e9;
+  --edms-chrome-line: rgba(255, 255, 255, 0.08);
+  --edms-shadow-card: 0 1px 2px rgba(27, 36, 48, 0.04),
+    0 1px 3px rgba(27, 36, 48, 0.06);
+  --edms-shadow-raised: 0 1px 2px rgba(27, 36, 48, 0.05),
+    0 6px 16px -6px rgba(27, 36, 48, 0.14);
+  --edms-shadow-overlay: 0 24px 60px -20px rgba(17, 24, 36, 0.45),
+    0 8px 24px -12px rgba(17, 24, 36, 0.3);
+  /* The contract of @theme inline: these names must exist at :root as real
+     custom properties, otherwise every bg-surface-* / text-fg-* utility
+     resolves to an invalid value and silently paints nothing. */
+  --color-surface: var(--edms-surface);
+  --color-surface-raised: var(--edms-surface-raised);
+  --color-surface-sunken: var(--edms-surface-sunken);
+  --color-surface-hover: var(--edms-surface-hover);
+  --color-line: var(--edms-line);
+  --color-line-strong: var(--edms-line-strong);
+  --color-fg: var(--edms-fg);
+  --color-fg-muted: var(--edms-fg-muted);
+  --color-fg-subtle: var(--edms-fg-subtle);
+  --color-fg-inverse: var(--edms-fg-inverse);
+  --color-accent: var(--edms-accent);
+  --color-accent-fg: var(--edms-accent-fg);
+  --color-chrome: var(--edms-chrome);
+  --color-chrome-fg: var(--edms-chrome-fg);
+  --color-chrome-line: var(--edms-chrome-line);
+  color-scheme: light;
+}
+
+.dark {
+  /* Deep neutral ground, slightly green-tinted so it sits with the crest. */
+  --edms-surface: #141b21;
+  --edms-surface-raised: #1a232a;
+  --edms-surface-sunken: #0e1419;
+  --edms-surface-hover: rgba(255, 255, 255, 0.05);
+  --edms-line: rgba(255, 255, 255, 0.08);
+  --edms-line-strong: rgba(255, 255, 255, 0.16);
+  --edms-fg: #e9edf0;
+  --edms-fg-muted: #a4afba;
+  --edms-fg-subtle: #77838f;
+  --edms-fg-inverse: #0e1419;
+  --edms-accent: #3f9e58;
+  --edms-accent-fg: #06120a;
+  --edms-chrome: #0b1116;
+  --edms-chrome-fg: #e9edf0;
+  --edms-chrome-line: rgba(255, 255, 255, 0.07);
+  --edms-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --edms-shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 8px 20px -8px rgba(0, 0, 0, 0.55);
+  --edms-shadow-overlay: 0 28px 70px -24px rgba(0, 0, 0, 0.75),
+    0 10px 30px -14px rgba(0, 0, 0, 0.6);
+  --edms-picker-filter: invert(0.85);
+  color-scheme: dark;
+
+  /* Tone families shift to dark-aware values for the same class names. */
+  --color-forest-50: rgba(63, 158, 88, 0.14);
+  --color-forest-100: rgba(63, 158, 88, 0.22);
+  --color-forest-600: #3f9e58;
+  --color-forest-700: #66bd7b;
+  --color-gold-100: rgba(230, 201, 77, 0.16);
+  --color-gold-200: rgba(230, 201, 77, 0.28);
+  --color-danger-50: rgba(220, 92, 76, 0.14);
+  --color-danger-100: rgba(220, 92, 76, 0.24);
+  --color-danger-500: #e06a5c;
+  --color-danger-600: #ee8a7e;
+  --color-danger-700: #f3aaa1;
+  --color-warn-50: rgba(229, 178, 60, 0.14);
+  --color-warn-100: rgba(229, 178, 60, 0.24);
+  --color-warn-500: #e5b23c;
+  --color-warn-600: #eec46b;
+  --color-warn-700: #f2d48f;
+  --color-info-50: rgba(96, 156, 220, 0.14);
+  --color-info-100: rgba(96, 156, 220, 0.24);
+  --color-info-500: #6c9fd8;
+  --color-info-600: #92b8e4;
+  --color-ink-900: #e9edf0;
+  --color-ink-800: #d3dae1;
+  --color-ink-700: #bcc5ce;
+  --color-ink-600: #a4afba;
+  --color-ink-500: #8c98a4;
+  --color-ink-400: #77838f;
+  --color-ink-300: #5c6874;
 }
 
 @layer base {
+  * {
+    border-color: var(--color-line);
+  }
+
   html {
-    color-scheme: light;
     -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
   }
 
   body {
     margin: 0;
     min-width: 320px;
-    background-color: var(--color-paper);
-    color: var(--color-ink-900);
+    background-color: var(--color-surface-sunken);
+    color: var(--color-fg);
     font-family: var(--font-sans);
-    font-size: 15px;
-    line-height: 1.55;
+    font-size: 14px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     font-feature-settings: "cv11", "ss01";
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
   *,
@@ -120,8 +264,9 @@
   h2,
   h3,
   h4 {
-    letter-spacing: -0.011em;
+    letter-spacing: -0.012em;
     margin: 0;
+    color: var(--color-fg);
   }
 
   p {
@@ -129,13 +274,13 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-forest-500);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
   }
 
   ::selection {
-    background: var(--color-gold-200);
+    background: color-mix(in oklab, var(--color-gold-300) 70%, transparent);
     color: var(--color-ink-950);
   }
 
@@ -152,9 +297,24 @@
     border-spacing: 0;
   }
 
-  /* Numeric data lines up in tables */
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Native controls that ignore custom colours */
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: var(--edms-picker-filter, none);
+    opacity: 0.7;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+  input::placeholder {
+    color: var(--color-fg-subtle);
+  }
+  option {
+    background-color: var(--color-surface);
+    color: var(--color-fg);
   }
 
   ::-webkit-scrollbar {
@@ -165,79 +325,190 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--color-paper-line-strong);
+    background: var(--color-line-strong);
     border-radius: 999px;
     border: 3px solid transparent;
     background-clip: content-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-ink-300);
+    background: var(--color-fg-subtle);
     background-clip: content-box;
   }
 }
 
 @layer components {
-  /* Document-paper texture used sparingly on chrome surfaces */
+  /* The one page frame. Every screen renders inside it so widths, gutters and
+     vertical rhythm are identical across the application. */
+  .page-frame {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 1240px;
+    padding: 1.25rem 1rem 2.5rem;
+  }
+  @media (min-width: 640px) {
+    .page-frame {
+      padding: 1.5rem 1.5rem 3rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .page-frame {
+      padding: 1.5rem 2rem 3rem;
+    }
+  }
+
+  /* Document-paper texture, used sparingly on chrome surfaces */
   .texture-paper {
     background-image: radial-gradient(
-        circle at 1px 1px,
-        rgba(27, 36, 48, 0.045) 1px,
-        transparent 0
-      );
+      circle at 1px 1px,
+      color-mix(in oklab, var(--color-fg) 5%, transparent) 1px,
+      transparent 0
+    );
     background-size: 22px 22px;
+    background-repeat: repeat;
+    background-position: 0 0;
   }
 
   /* Diagonal hatching for "classified" stamps and empty states */
   .texture-hatch {
     background-image: repeating-linear-gradient(
       -45deg,
-      rgba(27, 36, 48, 0.06) 0,
-      rgba(27, 36, 48, 0.06) 1px,
+      color-mix(in oklab, var(--color-fg) 6%, transparent) 0,
+      color-mix(in oklab, var(--color-fg) 6%, transparent) 1px,
+      transparent 1px,
+      transparent 8px
+    );
+    background-repeat: repeat;
+    background-size: 100% 100%;
+  }
+
+  .texture-hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      color-mix(in oklab, var(--color-fg) 6%, transparent) 0,
+      color-mix(in oklab, var(--color-fg) 6%, transparent) 1px,
       transparent 1px,
       transparent 8px
     );
   }
 
   .focus-ring:focus-visible {
-    outline: 2px solid var(--color-forest-500);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 
-  /* Staggered entrance used by dashboard panels */
-  .reveal {
-    animation: reveal 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  /* Tables follow the page's row-density choice (RowDensity control). */
+  .zoomable-table {
+    --row-y: 10px;
+  }
+  .page-frame[data-density="dense"] .zoomable-table {
+    --row-y: 5px;
+  }
+  .page-frame[data-density="roomy"] .zoomable-table {
+    --row-y: 16px;
+  }
+  .zoomable-table td {
+    padding-top: var(--row-y);
+    padding-bottom: var(--row-y);
   }
 
+  /* ------------------------------------------------------------ motion icons
+     The Lucide "a-bell" pattern: the icon's own shapes carry named classes
+     (.e1, .e2), the parent gets .is-active on hover/focus/tap, and each keyframe
+     sequence is staggered so secondary parts lag behind the primary shape. */
+  .lc-motion .lc-ink * {
+    transform-box: view-box;
+  }
+
+  /* bell — body swings, clapper follows a beat later */
+  .lc-motion.is-active .lc-ink[data-motion="bell"] :where(path, circle, line):nth-of-type(2) {
+    transform-origin: 12px 2px;
+    animation: lc-bell-body 1.8s ease-in-out infinite;
+  }
+  .lc-motion.is-active .lc-ink[data-motion="bell"] :where(path, circle, line):nth-of-type(1) {
+    transform-origin: 12px 2px;
+    animation: lc-bell-clapper 1.8s ease-in-out infinite;
+  }
+
+  /* scan — a bar sweeps the frame */
+  .lc-motion.is-active .lc-ink[data-motion="scan"] :where(path, line):nth-of-type(3) {
+    transform-origin: center;
+    animation: lc-sweep 1.6s ease-in-out infinite;
+  }
+
+  /* mail — flap lifts open, then settles */
+  .lc-motion.is-active .lc-ink[data-motion="mail"] :where(path, polyline):first-of-type {
+    transform-origin: 12px 6px;
+    animation: lc-mail-open 1.5s ease-in-out infinite;
+  }
+
+  /* folder — the tab lifts a little */
+  .lc-motion.is-active .lc-ink[data-motion="folder"] :where(path):first-of-type {
+    transform-origin: 8px 6px;
+    animation: lc-folder-open 1.5s ease-in-out infinite;
+  }
+
+  /* shield — a firm nod */
+  .lc-motion.is-active .lc-ink[data-motion="shield"] :where(path) {
+    transform-origin: 12px 2px;
+    animation: lc-shield-pop 1.3s ease-in-out infinite;
+  }
+
+  /* check — the tick draws itself */
+  .lc-motion.is-active .lc-ink[data-motion="check"] :where(path):last-of-type {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: lc-check-draw 1.4s ease-in-out infinite;
+  }
+
+  /* stamp — presses down */
+  .lc-motion.is-active .lc-ink[data-motion="stamp"] :where(path) {
+    transform-origin: center;
+    animation: lc-stamp-press 1.5s ease-in-out infinite;
+  }
+
+  /* people — a small nudge */
+  /* people — the smaller figure nudges toward the user */
+  .lc-motion.is-active .lc-ink[data-motion="people"] :where(path, circle):first-of-type {
+    transform-origin: 12px 12px;
+    animation: lc-people-nudge 1.7s ease-in-out infinite;
+  }
+
+  .lc-motion.is-active .lc-ink[data-motion="arrow"] {
+    animation: lc-arrow-slide 1.1s ease-in-out infinite;
+  }
+  .lc-motion.is-active .lc-ink[data-motion="chevron"] {
+    animation: lc-chevron-step 1s ease-in-out infinite;
+  }
+
+  .reveal {
+    animation: reveal 360ms var(--ease-out-soft) both;
+  }
   .reveal-1 {
-    animation-delay: 40ms;
+    animation-delay: 30ms;
   }
   .reveal-2 {
-    animation-delay: 90ms;
+    animation-delay: 70ms;
   }
   .reveal-3 {
-    animation-delay: 140ms;
+    animation-delay: 110ms;
   }
   .reveal-4 {
-    animation-delay: 190ms;
+    animation-delay: 150ms;
   }
 
   .slip {
-    animation: slip 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: slip 170ms var(--ease-out-soft) both;
   }
 
   .fade-in {
-    animation: fadeIn 200ms ease-out both;
-  }
-
-  .marquee-line {
-    animation: marquee 38s linear infinite;
+    animation: fadeIn 180ms ease-out both;
   }
 }
 
 @keyframes reveal {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -248,7 +519,7 @@
 @keyframes slip {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.99);
+    transform: translateY(-5px) scale(0.99);
   }
   to {
     opacity: 1;
@@ -265,12 +536,181 @@
   }
 }
 
-@keyframes marquee {
-  from {
+@keyframes shake {
+  0%,
+  100% {
     transform: translateX(0);
   }
-  to {
-    transform: translateX(-50%);
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-2px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+/* ------------------------------------------------------------- icon motion
+   Each sequence starts from rest so rapid hover/focus is never jarring. */
+@keyframes lc-bell-body {
+  0% {
+    transform: rotate(0);
+  }
+  8% {
+    transform: rotate(14deg);
+  }
+  20% {
+    transform: rotate(-12deg);
+  }
+  32% {
+    transform: rotate(9deg);
+  }
+  44% {
+    transform: rotate(-6deg);
+  }
+  56% {
+    transform: rotate(3deg);
+  }
+  66%,
+  100% {
+    transform: rotate(0);
+  }
+}
+
+@keyframes lc-bell-clapper {
+  0%,
+  4% {
+    transform: rotate(0);
+  }
+  14% {
+    transform: rotate(20deg);
+  }
+  26% {
+    transform: rotate(-16deg);
+  }
+  38% {
+    transform: rotate(12deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+  62% {
+    transform: rotate(3deg);
+  }
+  72%,
+  100% {
+    transform: rotate(0);
+  }
+}
+
+@keyframes lc-sweep {
+  0%,
+  100% {
+    transform: translateY(-5px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(5px);
+    opacity: 1;
+  }
+}
+
+@keyframes lc-mail-open {
+  0%,
+  100% {
+    transform: rotateX(0);
+  }
+  40% {
+    transform: rotateX(-38deg);
+  }
+  60% {
+    transform: rotateX(-38deg);
+  }
+}
+
+@keyframes lc-folder-open {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  45% {
+    transform: rotate(-11deg);
+  }
+}
+
+@keyframes lc-shield-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.1);
+  }
+  60% {
+    transform: scale(0.97);
+  }
+}
+
+@keyframes lc-check-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  45%,
+  75% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes lc-stamp-press {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(2px) scale(0.94);
+  }
+  60% {
+    transform: translateY(0) scale(1.03);
+  }
+}
+
+@keyframes lc-people-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  40% {
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes lc-arrow-slide {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(2.5px);
+  }
+}
+
+@keyframes lc-chevron-step {
+  0%,
+  100% {
+    transform: translateX(0);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translateX(2px);
+    opacity: 1;
   }
 }
 
@@ -288,5 +728,8 @@
 @media print {
   .no-print {
     display: none !important;
+  }
+  body {
+    background: #fff;
   }
 }
